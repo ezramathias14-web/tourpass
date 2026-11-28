@@ -54,8 +54,9 @@ Peta Google Maps bersifat opsional: salin `.env.example` menjadi `.env` lalu isi
 
 | Folder / file | Isi |
 | --- | --- |
+| `contracts/` | Smart contract Solidity `TourPassNFT.sol` (ERC-721 + aturan anti-calo + pembayaran stablecoin) |
 | `src/components/` | Komponen UI React |
-| `src/data/` | Data destinasi, aturan anti-calo, validasi form, stablecoin, data & smart contract blockchain |
+| `src/data/` | Data destinasi, aturan anti-calo, validasi form, stablecoin, data blockchain demo |
 | `src/api/` | Klien API dan backend versi browser |
 | `server/` | Backend Express: rute API, database SQLite, QR HMAC, rate limiter |
 | `scripts/` | Uji otomatis |

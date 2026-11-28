@@ -4,6 +4,8 @@ import {
   BlockchainTransaction, 
   SMART_CONTRACT 
 } from '../data/blockchain';
+// Kode smart contract dibaca langsung dari contracts/TourPassNFT.sol saat build (Vite ?raw)
+import TOURPASS_NFT_SOURCE from '../../contracts/TourPassNFT.sol?raw';
 import { SmartPass, Destination } from '../data/destinations';
 import { 
   Layers, 
@@ -56,7 +58,7 @@ export const BlockchainExplorer: React.FC<Props> = ({
   const [readResult, setReadResult] = useState<string | null>(null);
 
   const handleCopyCode = () => {
-    navigator.clipboard.writeText(SMART_CONTRACT.solidityCode);
+    navigator.clipboard.writeText(TOURPASS_NFT_SOURCE);
     setCopiedCode(true);
     sound.tap();
     setTimeout(() => setCopiedCode(false), 2000);
@@ -503,7 +505,7 @@ export const BlockchainExplorer: React.FC<Props> = ({
 
               {/* Code Viewer */}
               <div className="relative rounded-2xl bg-slate-950 p-4 font-mono text-xs text-slate-200 overflow-x-auto max-h-[500px] leading-relaxed shadow-inner">
-                <pre>{SMART_CONTRACT.solidityCode}</pre>
+                <pre>{TOURPASS_NFT_SOURCE}</pre>
               </div>
             </div>
           )}
