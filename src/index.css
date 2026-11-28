@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* Soothing Warm Ivory / Cream Palette from user's reference */
+    --bg-base: #F8F6F0;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F3EFE7;
+    --bg-sand: #EAE4D9;
+    
+    /* Editorial Nature Colors */
+    --forest-deep: #16382B;
+    --forest-main: #244436;
+    --forest-light: #345B49;
+    --sage-soft: #E2E8DF;
+    
+    /* Warm Terracotta / Coral Accents */
+    --coral-main: #D96549;
+    --coral-dark: #C2543A;
+    --coral-soft: #F9EBE7;
+
+    /* Typographic Colors */
+    --text-primary: #1C2420;
+    --text-secondary: #526058;
+    --text-muted: #829188;
+    --border-light: #E5DFD5;
+    --border-subtle: #ECE7DE;
+
+    /* Fonts */
+    --font-serif: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    margin: 0;
+    font-family: var(--font-serif);
+    text-wrap: balance;
+    letter-spacing: -0.025em;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-subtle);
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD2CA;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A9B3A7;
+}
+
+/* Typography Helpers */
+.font-display {
+  font-family: var(--font-serif);
+}
+
+.font-sans {
+  font-family: var(--font-sans);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Layout Utilities */
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-base);
+}
+
+.content-wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-inline: 20px;
+}
+
+/* Subtle Card Elevation */
+.card-warm {
+  background: #FFFFFF;
+  border: 1px solid var(--border-light);
+  border-radius: 24px;
+  box-shadow: 0 4px 20px -2px rgba(28, 36, 32, 0.04);
+}
+
+.card-warm:hover {
+  box-shadow: 0 10px 30px -4px rgba(28, 36, 32, 0.08);
+}

@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Database SQLite lokal
+/data/
+
+# File lokal AI Studio & alat
+.aistudio/
+.gmp_cache/
+.vercel/

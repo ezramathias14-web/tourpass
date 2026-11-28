@@ -1,0 +1,6 @@
+{
+  "name": "TourPass",
+  "description": "Platform resmi tiket pintar (Smart Pass) taman nasional dan cagar budaya Nusantara dengan kuota terverifikasi, anti-calo, dan donasi konservasi otomatis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
