@@ -1,6 +1,9 @@
 node_modules
-data
-dist
+/data
+/dist
+blockchain/artifacts
+blockchain/cache
+.vercel
 .env
 .env.*
 !.env.example

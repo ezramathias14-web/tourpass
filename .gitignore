@@ -21,3 +21,6 @@ blockchain/cache/
 blockchain/typechain-types/
 blockchain/coverage/
 blockchain/coverage.json
+
+.vercel
+.env*.local
