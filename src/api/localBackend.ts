@@ -203,8 +203,24 @@ const routes: [string, RegExp, Handler][] = [
     return { ok: true, stats: db.stats };
   }],
 
+  ['POST', /^\/onchain\/identity-commitments$/, async (_db, _p, body) => {
+    // Mode statis (tanpa server): komitmen dihitung di browser. Mode server memakai salt rahasia server.
+    const niks: string[] = Array.isArray(body?.niks) ? body.niks.map((n: unknown) => String(n ?? '').trim()) : [];
+    if (niks.length < 1 || niks.length > ANTI_CALO_RULES.maxTicketsPerOrder) {
+      throw new LocalApiError(400, 'BAD_REQUEST', `Kirim 1–${ANTI_CALO_RULES.maxTicketsPerOrder} NIK`);
+    }
+    const commitments: string[] = [];
+    for (const nik of niks) {
+      const nikErr = validateNik(nik);
+      if (nikErr) throw new LocalApiError(400, 'INVALID_GUESTS', nikErr);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`tourpass-local-onchain-v2:${nik}`));
+      commitments.push('0x' + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(''));
+    }
+    return { commitments };
+  }],
+
   ['POST', /^\/orders$/, (db, _p, body) => {
-    const { wallet = DEMO_WALLET, destId, visitDate, slotTime, paySymbol, idempotencyKey, onChainTxHash, onChainBlockNumber } = body ?? {};
+    const { wallet = DEMO_WALLET, destId, visitDate, slotTime, paySymbol, idempotencyKey, onChainTxHash, onChainBlockNumber, onChainTokenIds } = body ?? {};
     const dest = findDestination(destId);
     if (!VISIT_DATES.includes(visitDate)) throw new LocalApiError(400, 'BAD_DATE', 'Tanggal kunjungan tidak tersedia');
     if (!dest.slots.some((s) => s.time === slotTime)) throw new LocalApiError(400, 'BAD_SLOT', 'Sesi masuk tidak tersedia');
@@ -251,16 +267,19 @@ const routes: [string, RegExp, Handler][] = [
     const tokenAmount = idrToToken(totalIdr, coin);
     const w = getWallet(db, wallet);
     const symbol = coin.symbol as StablecoinSymbol;
-    if (w[symbol] < tokenAmount) {
-      throw new LocalApiError(402, 'INSUFFICIENT_BALANCE', `Saldo ${symbol} tidak cukup. Butuh ${formatToken(tokenAmount, symbol)}, saldo ${formatToken(w[symbol], symbol)}.`);
+    const validOnChainHash = typeof onChainTxHash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(onChainTxHash.trim()) ? onChainTxHash.trim() : undefined;
+    const isOnChain = Boolean(validOnChainHash);
+    const chainTokenIds: number[] = Array.isArray(onChainTokenIds) ? onChainTokenIds.map(Number).filter((n: number) => Number.isInteger(n) && n > 0) : [];
+    // Pesanan on-chain sudah dibayar mUSDC di Polygon Amoy: saldo simulasi tidak dipotong lagi.
+    if (!isOnChain) {
+      if (w[symbol] < tokenAmount) {
+        throw new LocalApiError(402, 'INSUFFICIENT_BALANCE', `Saldo ${symbol} tidak cukup. Butuh ${formatToken(tokenAmount, symbol)}, saldo ${formatToken(w[symbol], symbol)}.`);
+      }
+      w[symbol] = Math.round((w[symbol] - tokenAmount) * 100) / 100;
     }
-    w[symbol] = Math.round((w[symbol] - tokenAmount) * 100) / 100;
     quota.remaining -= guests.length;
     if (cleanKey) db.idempotencyKeys.push(cleanKey);
     db.recentFingerprints[fp] = Date.now();
-
-    const validOnChainHash = typeof onChainTxHash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(onChainTxHash.trim()) ? onChainTxHash.trim() : undefined;
-    const isOnChain = Boolean(validOnChainHash);
 
     const orderId = 'TP-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + (1000 + Math.floor(Math.random() * 9000));
     let nextTokenId = Math.max(1042, ...db.passes.map((p) => p.token_id)) + 1;
@@ -278,7 +297,7 @@ const routes: [string, RegExp, Handler][] = [
         blockNumber: Number(onChainBlockNumber) || undefined,
         isOnChain,
         details: isOnChain
-          ? `Cetak Pass ERC-721 #${tokenId} untuk ${g.name} (${dest.shortName}), terkonfirmasi on-chain di Polygon Amoy.`
+          ? `Cetak Pass ERC-721 #${tokenId}${chainTokenIds[i] ? ` (token on-chain #${chainTokenIds[i]})` : ''} untuk ${g.name} (${dest.shortName}), terkonfirmasi on-chain di Polygon Amoy.`
           : `Cetak Pass #${tokenId} untuk ${g.name} (${dest.shortName}), dibayar ${symbol} (dicatat di buku besar simulasi lokal).`
       });
       db.passes.push({
@@ -290,7 +309,7 @@ const routes: [string, RegExp, Handler][] = [
       tokenIds.push(tokenId);
       lastTx = txHash;
     });
-    return { orderId, tokenIds, txHash: lastTx, totalIdr, tokenAmount, paySymbol: symbol, isOnChain };
+    return { orderId, tokenIds, txHash: validOnChainHash ?? lastTx, totalIdr, tokenAmount, paySymbol: symbol, isOnChain, chainTokenIds };
   }],
 
   ['GET', /^\/passes\/(\d+)\/qr$/, (db, [id]) => {

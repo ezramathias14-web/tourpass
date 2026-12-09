@@ -14,3 +14,10 @@ coverage/
 .aistudio/
 .gmp_cache/
 .vercel/
+
+# Workspace smart contract (Hardhat)
+blockchain/artifacts/
+blockchain/cache/
+blockchain/typechain-types/
+blockchain/coverage/
+blockchain/coverage.json

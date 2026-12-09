@@ -13,7 +13,9 @@
     "lint": "tsc --noEmit",
     "test:api": "node scripts/api-smoke-test.mjs",
     "test:forms": "tsx scripts/form-validation-test.ts",
-    "test:regression": "tsx scripts/form-validation-test.ts && node scripts/api-smoke-test.mjs"
+    "test:regression": "tsx scripts/form-validation-test.ts && node scripts/api-smoke-test.mjs",
+    "onchain:slots": "tsx scripts/export-onchain-slots.ts",
+    "test:contracts": "npm --prefix blockchain test"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

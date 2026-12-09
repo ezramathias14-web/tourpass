@@ -150,6 +150,7 @@ export const api = {
     idempotencyKey?: string;
     onChainTxHash?: string;
     onChainBlockNumber?: number;
+    onChainTokenIds?: number[];
   }) => {
     await ensureDemoAuthIfNeeded(body.wallet);
     return request<{ orderId: string; tokenIds: number[]; txHash: string; totalIdr: number; tokenAmount: number; paySymbol: StablecoinSymbol; isOnChain?: boolean }>(
@@ -158,6 +159,10 @@ export const api = {
       body
     );
   },
+
+  /** Komitmen identitas bytes32 untuk kontrak on-chain (NIK di-hash dengan salt rahasia server, tidak pernah on-chain). */
+  getIdentityCommitments: (wallet: string, niks: string[]) =>
+    request<{ commitments: string[] }>('POST', '/onchain/identity-commitments', { wallet, niks }),
 
   getQr: (tokenId: number) => request<{ code: string; expiresInMs: number }>('GET', `/passes/${tokenId}/qr`),
 

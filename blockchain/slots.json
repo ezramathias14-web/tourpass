@@ -1,0 +1,765 @@
+{
+  "idrPerUsdc": 16250,
+  "slots": [
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "05:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "06:15",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "08:00",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "15:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": false
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "05:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "06:15",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "08:00",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "15:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": false
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "05:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "06:15",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "08:00",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "15:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": false
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "05:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "06:15",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "08:00",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "15:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": false
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "05:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "06:15",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "08:00",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": true
+    },
+    {
+      "destinationId": "borobudur",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "15:30",
+      "priceCents": 2800,
+      "capacity": 85,
+      "active": false
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "03:30",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "04:15",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "10:00",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": false
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "03:30",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "04:15",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "10:00",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": false
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "03:30",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "04:15",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "10:00",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": false
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "03:30",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "04:15",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "10:00",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": false
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "03:30",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "04:15",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": true
+    },
+    {
+      "destinationId": "bromo",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "10:00",
+      "priceCents": 924,
+      "capacity": 96,
+      "active": false
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "01:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "02:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "12:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": false
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "01:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "02:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "12:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": false
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "01:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "02:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "12:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": false
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "01:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "02:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "12:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": false
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "01:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "02:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": true
+    },
+    {
+      "destinationId": "ijen",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "12:00",
+      "priceCents": 616,
+      "capacity": 63,
+      "active": false
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "17:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "18:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "19:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": false
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "17:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "18:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "19:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": false
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "17:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "18:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "19:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": false
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "17:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "18:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "19:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": false
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "17:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "18:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": true
+    },
+    {
+      "destinationId": "uluwatu",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "19:00",
+      "priceCents": 924,
+      "capacity": 118,
+      "active": false
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "06:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "07:30",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "09:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": false
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "06:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "07:30",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "09:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": false
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "06:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "07:30",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "09:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": false
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "06:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "07:30",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "09:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": false
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "06:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "07:30",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": true
+    },
+    {
+      "destinationId": "komodo",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "09:00",
+      "priceCents": 1539,
+      "capacity": 42,
+      "active": false
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "07:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "11:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Besok, 8 Okt",
+      "slotTime": "14:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": false
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "07:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "11:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Kamis, 9 Okt",
+      "slotTime": "14:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": false
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "07:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "11:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Jumat, 10 Okt",
+      "slotTime": "14:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": false
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "07:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "11:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Sabtu, 11 Okt",
+      "slotTime": "14:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": false
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "07:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "11:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": true
+    },
+    {
+      "destinationId": "rajaampat",
+      "visitDate": "Minggu, 12 Okt",
+      "slotTime": "14:00",
+      "priceCents": 3077,
+      "capacity": 9,
+      "active": false
+    }
+  ]
+}

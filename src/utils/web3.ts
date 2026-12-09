@@ -14,7 +14,11 @@ export const DEPLOYED_CONTRACT_ADDRESS: string = (() => {
   return /^0x[a-fA-F0-9]{40}$/.test(raw.trim()) ? raw.trim() : '';
 })();
 
-export const IS_CONTRACT_DEPLOYED = Boolean(DEPLOYED_CONTRACT_ADDRESS);
+/** Label "live" di UI hanya muncul bila mode on-chain benar-benar aktif (lihat tourPassOnchain.ts). */
+export const IS_CONTRACT_DEPLOYED =
+  import.meta.env.VITE_TOURPASS_MODE === 'onchain' &&
+  Boolean(DEPLOYED_CONTRACT_ADDRESS) &&
+  /^0x[a-fA-F0-9]{40}$/.test(String(import.meta.env.VITE_TOURPASS_MOCK_USDC_ADDRESS || '').trim());
 
 export class Web3ActionError extends Error {
   constructor(
@@ -249,9 +253,9 @@ export const signAuthChallengeWithWallet = async (account: string, message: stri
 };
 
 /**
- * Saat dompet EVM (MetaMask) aktif:
- * - Jika kontrak TourPassNFT ter-deploy (VITE_TOURPASS_CONTRACT_ADDRESS), kirim transaksi ke Polygon Amoy.
- * - Jika kontrak belum di-deploy, minta tanda tangan otorisasi EIP-191 (`personal_sign`) di MetaMask.
+ * Otorisasi pesanan mode simulasi saat dompet EVM (MetaMask) aktif: meminta tanda tangan
+ * EIP-191 (`personal_sign`). Ini BUKAN pembayaran maupun mint NFT — pembayaran & mint
+ * on-chain dilakukan oleh `mintTourPassOrder()` di `tourPassOnchain.ts` (VITE_TOURPASS_MODE=onchain).
  * Bila pengguna menekan Tolak/Batal di dompet, melempar Web3ActionError('USER_REJECTED').
  */
 export const authorizeCheckoutWithWallet = async (params: {
@@ -274,37 +278,6 @@ export const authorizeCheckoutWithWallet = async (params: {
     await switchToPolygonAmoy();
   }
 
-  if (IS_CONTRACT_DEPLOYED) {
-    try {
-      const txHash = (await provider.request({
-        method: 'eth_sendTransaction',
-        params: [
-          {
-            from: params.account,
-            to: DEPLOYED_CONTRACT_ADDRESS,
-            value: '0x0',
-            data: toUtf8Hex(
-              `TOURPASS:${params.destId}:${params.visitDate}:${params.ticketCount}:${params.payCoin}`
-            )
-          }
-        ]
-      })) as string;
-      const receipt = await rpcCall<{ blockNumber?: string } | null>('eth_getTransactionReceipt', [txHash]).catch(() => null);
-      const blockNumber = receipt?.blockNumber ? Number.parseInt(receipt.blockNumber, 16) : undefined;
-      return { isOnChain: true, txHash, blockNumber };
-    } catch (err) {
-      if (isUserRejectedError(err)) {
-        throw new Web3ActionError(
-          'USER_REJECTED',
-          'Permintaan transaksi ditolak melalui dompet (MetaMask). Pesanan dibatalkan dan saldo tidak terpotong.'
-        );
-      }
-      const msg = (err as { message?: string })?.message || 'Transaksi on-chain gagal dikirim.';
-      throw new Web3ActionError('TX_FAILED', msg);
-    }
-  }
-
-  // Kontrak testnet belum di-deploy: lakukan personal_sign otorisasi pesanan di MetaMask
   const message = [
     'TourPass Nusantara — Konfirmasi Pemesanan Tiket',
     `Destinasi: ${params.destName}`,

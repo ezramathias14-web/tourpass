@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import crypto from 'crypto';
+import { id as keccakId } from 'ethers';
 import { DESTINATIONS } from '../src/data/destinations';
 import { SMART_CONTRACT, TransactionStatus, normalizeTransactionStatus } from '../src/data/blockchain';
 import { ANTI_CALO_RULES, maskNik, parseTicketCode, validateNik } from '../src/data/antiCalo';
@@ -22,7 +23,20 @@ export const api = express.Router();
 
 const COIN_COLUMN: Record<StablecoinSymbol, 'idrx' | 'usdc' | 'usdt'> = { IDRX: 'idrx', USDC: 'usdc', USDT: 'usdt' };
 const CANONICAL_DEMO_WALLET = normalizeEvmAddress(DEMO_WALLET) || DEMO_WALLET;
-const AMOY_RPC_URL = 'https://rpc-amoy.polygon.technology';
+const DEFAULT_AMOY_RPC_URL = 'https://rpc-amoy.polygon.technology';
+/** Dibaca saat dipakai agar nilai dari .env (dotenv) ikut terbaca. */
+const amoyRpcUrl = () => process.env.TOURPASS_RPC_URL || DEFAULT_AMOY_RPC_URL;
+const PASS_MINTED_TOPIC = keccakId('PassMinted(uint256,address,bytes32,uint256)');
+
+/**
+ * Konfigurasi mode on-chain dibaca saat dipakai (bukan saat modul dimuat), karena
+ * dotenv.config() di server.ts berjalan setelah import modul ini.
+ */
+const onchainPassAddress = (): string | null => {
+  const mode = process.env.TOURPASS_MODE || process.env.VITE_TOURPASS_MODE;
+  if (mode !== 'onchain') return null;
+  return normalizeEvmAddress(process.env.TOURPASS_CONTRACT_ADDRESS || process.env.VITE_TOURPASS_CONTRACT_ADDRESS) || null;
+};
 
 class ApiError extends Error {
   readonly keepChanges = true; // penolakan tetap dicatat (lihat transaction() di db.ts)
@@ -145,7 +159,7 @@ const verifyOnChainTxViaRpc = async (
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 4500);
   try {
-    const res = await fetch(AMOY_RPC_URL, {
+    const res = await fetch(amoyRpcUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionByHash', params: [txHash] }),
@@ -156,7 +170,7 @@ const verifyOnChainTxViaRpc = async (
     if (!data.result) return { verified: false, status: 'FAILED' };
     if (!data.result.blockNumber) return { verified: true, status: 'PENDING' };
 
-    const recRes = await fetch(AMOY_RPC_URL, {
+    const recRes = await fetch(amoyRpcUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'eth_getTransactionReceipt', params: [txHash] }),
@@ -171,6 +185,67 @@ const verifyOnChainTxViaRpc = async (
   } finally {
     clearTimeout(timer);
   }
+};
+
+const amoyRpc = async <T>(method: string, params: unknown[]): Promise<T | null> => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(amoyRpcUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+      signal: ctrl.signal
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { result?: T | null; error?: { message?: string } };
+    if (data.error) throw new Error(data.error.message || 'RPC error');
+    return data.result ?? null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+type MintReceipt = {
+  status?: string;
+  blockNumber?: string;
+  from?: string;
+  to?: string | null;
+  logs?: { address: string; topics: string[] }[];
+};
+
+/**
+ * Verifikasi pesanan on-chain langsung dari receipt Polygon Amoy:
+ * transaksi sukses, dikirim oleh dompet pembeli ke kontrak TourPass, dan memuat
+ * tepat `expectedCount` event PassMinted. Hash yang tidak lolos tidak dicatat sebagai on-chain.
+ */
+const verifyMintReceipt = async (txHash: string, buyer: string, contract: string, expectedCount: number) => {
+  let receipt: MintReceipt | null = null;
+  for (let attempt = 0; attempt < 4 && !receipt; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
+    try {
+      receipt = await amoyRpc<MintReceipt>('eth_getTransactionReceipt', [txHash]);
+    } catch {
+      receipt = null;
+    }
+  }
+  if (!receipt) {
+    throw new ApiError(502, 'RPC_ERROR', `Receipt transaksi ${txHash} belum dapat dibaca dari RPC Polygon Amoy. Coba lagi sebentar.`);
+  }
+  if (receipt.status !== '0x1') throw new ApiError(400, 'TX_REVERTED', 'Transaksi mint REVERTED di Polygon Amoy.');
+  if ((receipt.to || '').toLowerCase() !== contract.toLowerCase()) {
+    throw new ApiError(400, 'TX_WRONG_CONTRACT', 'Transaksi tidak ditujukan ke kontrak TourPass yang dikonfigurasi.');
+  }
+  if ((receipt.from || '').toLowerCase() !== buyer.toLowerCase()) {
+    throw new ApiError(403, 'TX_WRONG_SENDER', 'Transaksi tidak dikirim oleh dompet yang sedang login.');
+  }
+  const chainTokenIds = (receipt.logs || [])
+    .filter((l) => l.address.toLowerCase() === contract.toLowerCase() && l.topics[0]?.toLowerCase() === PASS_MINTED_TOPIC)
+    .map((l) => Number(BigInt(l.topics[1])));
+  if (chainTokenIds.length !== expectedCount) {
+    throw new ApiError(400, 'TX_MISMATCH', `Transaksi mencetak ${chainTokenIds.length} tiket, sedangkan pesanan berisi ${expectedCount} pengunjung.`);
+  }
+  return { chainTokenIds, blockNumber: Number.parseInt(receipt.blockNumber || '0x0', 16) };
 };
 
 const getStats = () => {
@@ -344,8 +419,20 @@ api.post('/orders', handle(async (req) => {
   let verifiedOnChainHash: string | null = null;
   let verifiedBlockNum = Number.isInteger(Number(onChainBlockNumber)) && Number(onChainBlockNumber) > 0 ? Number(onChainBlockNumber) : undefined;
   let ledgerStatus: TransactionStatus = 'SUCCESS';
+  let chainTokenIds: number[] = [];
+  const contractAddress = onchainPassAddress();
 
-  if (candidateHash && walletMode === 'signature') {
+  if (candidateHash && contractAddress) {
+    if (walletMode !== 'signature') {
+      throw new ApiError(403, 'WALLET_AUTH_REQUIRED', 'Pesanan on-chain memerlukan dompet MetaMask yang terverifikasi tanda tangan.');
+    }
+    const alreadyUsed = db.prepare('SELECT token_id FROM passes WHERE LOWER(tx_hash) = LOWER(?) LIMIT 1').get(candidateHash);
+    if (alreadyUsed) throw new ApiError(409, 'DUPLICATE_ORDER', 'Hash transaksi ini sudah dipakai untuk pesanan lain.');
+    const check = await verifyMintReceipt(candidateHash, verifiedWallet, contractAddress, guests.length);
+    verifiedOnChainHash = candidateHash;
+    verifiedBlockNum = check.blockNumber;
+    chainTokenIds = check.chainTokenIds;
+  } else if (candidateHash && walletMode === 'signature') {
     const rpcCheck = await verifyOnChainTxViaRpc(candidateHash);
     if (rpcCheck.verified) {
       if (rpcCheck.status === 'REVERTED') {
@@ -401,12 +488,14 @@ api.post('/orders', handle(async (req) => {
     const tokenAmount = idrToToken(totalIdr, coin);
     const w = getWallet(verifiedWallet);
     const column = COIN_COLUMN[coin.symbol];
-    if (w[column] < tokenAmount) {
-      throw new ApiError(402, 'INSUFFICIENT_BALANCE', `Saldo ${coin.symbol} tidak cukup. Butuh ${formatToken(tokenAmount, coin.symbol)}, saldo ${formatToken(w[column], coin.symbol)}.`);
+    // Pesanan on-chain sudah dibayar mUSDC di Polygon Amoy: saldo simulasi tidak dipotong lagi.
+    if (!chainTokenIds.length) {
+      if (w[column] < tokenAmount) {
+        throw new ApiError(402, 'INSUFFICIENT_BALANCE', `Saldo ${coin.symbol} tidak cukup. Butuh ${formatToken(tokenAmount, coin.symbol)}, saldo ${formatToken(w[column], coin.symbol)}.`);
+      }
+      // Saldo dipotong tepat 1 kali
+      db.prepare(`UPDATE wallets SET ${column} = ROUND(${column} - ?, 2) WHERE LOWER(address) = LOWER(?)`).run(tokenAmount, w.address);
     }
-
-    // Saldo & kuota dipotong tepat 1 kali
-    db.prepare(`UPDATE wallets SET ${column} = ROUND(${column} - ?, 2) WHERE LOWER(address) = LOWER(?)`).run(tokenAmount, w.address);
     db.prepare('UPDATE quotas SET remaining = remaining - ? WHERE dest_id = ? AND visit_date = ?').run(guests.length, dest.id, visitDate);
 
     const orderId = 'TP-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + crypto.randomInt(1000, 9999);
@@ -434,7 +523,7 @@ api.post('/orders', handle(async (req) => {
         blockNumber: verifiedBlockNum,
         isOnChain,
         details: isOnChain
-          ? `Cetak Pass ERC-721 #${tokenId} untuk ${g.name} (${dest.shortName}), tercatat on-chain di Polygon Amoy (${ledgerStatus}).`
+          ? `Cetak Pass ERC-721 #${tokenId}${chainTokenIds[i] ? ` (token on-chain #${chainTokenIds[i]})` : ''} untuk ${g.name} (${dest.shortName}), tercatat on-chain di Polygon Amoy (${ledgerStatus}).`
           : `Cetak Pass #${tokenId} untuk ${g.name} (${dest.shortName}), dibayar ${coin.symbol} (dicatat di buku besar simulasi lokal).`
       });
       const slotNumber = (dest.id === 'bromo' ? 'Pos Cemoro Lawang · Jalur ' : 'Pintu Masuk · Sesi ') + String.fromCharCode(65 + i) + ` NO.${10 + i}`;
@@ -447,8 +536,27 @@ api.post('/orders', handle(async (req) => {
       'INSERT INTO orders (order_id, wallet, dest_id, visit_date, ticket_count, total_idr, pay_symbol, pay_amount, tx_hash, ip, created_at, idempotency_key, request_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(orderId, w.address, dest.id, visitDate, guests.length, totalIdr, coin.symbol, tokenAmount, lastTx, ip, Date.now(), cleanIdempotencyKey, fingerprint);
 
-    return { orderId, tokenIds, txHash: lastTx, totalIdr, tokenAmount, paySymbol: coin.symbol, isOnChain };
+    return { orderId, tokenIds, txHash: verifiedOnChainHash ?? lastTx, totalIdr, tokenAmount, paySymbol: coin.symbol, isOnChain, chainTokenIds };
   });
+}));
+
+/**
+ * Komitmen identitas untuk mintPasses on-chain. NIK di-hash dengan salt rahasia server
+ * (NIK_SALT) sehingga deterministik per orang (kontrak bisa menolak NIK ganda per sesi)
+ * tetapi NIK asli tidak pernah tersimpan di blockchain.
+ */
+api.post('/onchain/identity-commitments', handle((req) => {
+  requireVerifiedWallet(req, req.body?.wallet);
+  const niks: string[] = Array.isArray(req.body?.niks) ? req.body.niks.map((n: unknown) => String(n ?? '').trim()) : [];
+  if (niks.length < 1 || niks.length > ANTI_CALO_RULES.maxTicketsPerOrder) {
+    throw new ApiError(400, 'BAD_REQUEST', `Kirim 1–${ANTI_CALO_RULES.maxTicketsPerOrder} NIK`);
+  }
+  const commitments = niks.map((nik) => {
+    const nikErr = validateNik(nik);
+    if (nikErr) throw new ApiError(400, 'INVALID_GUESTS', nikErr);
+    return '0x' + hashNik(`onchain-v2:${nik}`);
+  });
+  return { commitments };
 }));
 
 // ---------- Tiket ----------

@@ -16,6 +16,14 @@ import { X, Check, Copy, AlertCircle, ArrowRight, Clock, Ticket, ShieldCheck, Fi
 import { sound } from '../utils/sound';
 import { api, ApiError } from '../api/client';
 import { POLYGON_AMOY, Web3ActionError, authorizeCheckoutWithWallet } from '../utils/web3';
+import {
+  MOCK_USDC_SYMBOL,
+  ONCHAIN_ENABLED,
+  OnchainQuote,
+  buildPassMetadataURI,
+  getOnchainQuote,
+  mintTourPassOrder
+} from '../utils/tourPassOnchain';
 
 interface Props {
   destination: Destination | null;
@@ -83,6 +91,11 @@ export const CheckoutModal: React.FC<Props> = ({
   const [payErrorCode, setPayErrorCode] = useState<string | null>(null);
   const [retryingConnection, setRetryingConnection] = useState(false);
   const [isOnChainResult, setIsOnChainResult] = useState(false);
+  // Mode on-chain: MetaMask + VITE_TOURPASS_MODE=onchain → bayar mUSDC & mint ERC-721 sungguhan di Polygon Amoy
+  const useOnchain = walletMode === 'metamask' && ONCHAIN_ENABLED;
+  const [onchainQuote, setOnchainQuote] = useState<OnchainQuote | null>(null);
+  const [onchainQuoteError, setOnchainQuoteError] = useState<string | null>(null);
+  const [chainTokenIds, setChainTokenIds] = useState<number[]>([]);
 
   // Kunci sinkron untuk mencegah klik beruntun / skrip ganda (T-10)
   const payInFlightRef = useRef(false);
@@ -115,7 +128,22 @@ export const CheckoutModal: React.FC<Props> = ({
   const coin = getStablecoin(payCoin);
   const tokenAmount = idrToToken(totalAmount, coin);
   const coinBalance = stableBalances[payCoin];
-  const insufficient = coinBalance < tokenAmount;
+  const insufficient = useOnchain
+    ? Boolean(onchainQuote && onchainQuote.balance < onchainQuote.total)
+    : coinBalance < tokenAmount;
+  const payAmountText = useOnchain ? onchainQuote?.totalText ?? `… ${MOCK_USDC_SYMBOL}` : formatToken(tokenAmount, payCoin);
+  const payBalanceText = useOnchain ? onchainQuote?.balanceText ?? '…' : formatToken(coinBalance, payCoin);
+
+  // Mode on-chain: baca harga slot & saldo mUSDC langsung dari kontrak saat masuk langkah bayar
+  useEffect(() => {
+    if (!useOnchain || step !== 3) return;
+    let cancelled = false;
+    setOnchainQuoteError(null);
+    getOnchainQuote({ account: walletAddress, destinationId: destination.id, visitDate, slotTime, ticketCount })
+      .then((q) => { if (!cancelled) setOnchainQuote(q); })
+      .catch((err) => { if (!cancelled) setOnchainQuoteError(err instanceof Error ? err.message : 'Gagal membaca kontrak.'); });
+    return () => { cancelled = true; };
+  }, [useOnchain, step, walletAddress, destination.id, visitDate, slotTime, ticketCount]);
 
   // Sync guests array with ticketCount prop
   useEffect(() => {
@@ -235,7 +263,7 @@ export const CheckoutModal: React.FC<Props> = ({
 
   const handlePayStablecoin = async () => {
     if (payInFlightRef.current || orderCompletedRef.current || payPhase !== 'idle') return;
-    if (insufficient) {
+    if (!useOnchain && insufficient) {
       sound.error();
       setPayErrorCode('INSUFFICIENT_BALANCE');
       setPayError(`Saldo ${payCoin} tidak cukup. Butuh ${formatToken(tokenAmount, payCoin)}, saldo ${formatToken(coinBalance, payCoin)}.`);
@@ -248,11 +276,33 @@ export const CheckoutModal: React.FC<Props> = ({
     sound.tap();
     setPayPhase('approving');
 
+    let mintedOnchainHash: string | undefined;
     try {
       let onChainTxHash: string | undefined;
       let onChainBlockNumber: number | undefined;
+      let onChainTokenIds: number[] | undefined;
 
-      if (walletMode === 'metamask') {
+      if (useOnchain) {
+        // 1) Komitmen identitas dari server (NIK tidak pernah dikirim ke blockchain)
+        const { commitments } = await api.getIdentityCommitments(walletAddress, guests.map((g) => g.nik.trim()));
+        // 2) approve mUSDC → 3) mintPasses, tunggu receipt sukses
+        const mint = await mintTourPassOrder({
+          account: walletAddress,
+          destinationId: destination.id,
+          visitDate,
+          slotTime,
+          identityCommitments: commitments,
+          metadataURIs: guests.map((_, i) =>
+            buildPassMetadataURI({ destinationId: destination.id, destinationName: destination.shortName, visitDate, slotTime, index: i })
+          ),
+          onPhase: setPayPhase
+        });
+        mintedOnchainHash = mint.txHash;
+        onChainTxHash = mint.txHash;
+        onChainBlockNumber = mint.blockNumber;
+        onChainTokenIds = mint.chainTokenIds;
+        setChainTokenIds(mint.chainTokenIds);
+      } else if (walletMode === 'metamask') {
         const auth = await authorizeCheckoutWithWallet({
           account: walletAddress,
           destId: destination.id,
@@ -281,11 +331,12 @@ export const CheckoutModal: React.FC<Props> = ({
         guests,
         idempotencyKey: idempotencyKeyRef.current,
         onChainTxHash,
-        onChainBlockNumber
+        onChainBlockNumber,
+        onChainTokenIds
       });
       orderCompletedRef.current = true;
       setOrderId(result.orderId);
-      setTxHashResult(result.txHash);
+      setTxHashResult(result.isOnChain && onChainTxHash ? onChainTxHash : result.txHash);
       setIsOnChainResult(Boolean(result.isOnChain));
       setMintedTokenIds(result.tokenIds);
       setStep(4);
@@ -295,6 +346,12 @@ export const CheckoutModal: React.FC<Props> = ({
       if (err instanceof Web3ActionError) {
         setPayErrorCode(err.code);
         setPayError(err.message);
+      } else if (err instanceof ApiError && mintedOnchainHash) {
+        // Tiket sudah tercetak di blockchain; hanya pencatatan server yang gagal
+        setPayErrorCode(err.code);
+        setPayError(
+          `Tiket sudah tercetak on-chain (tx ${mintedOnchainHash.slice(0, 10)}…${mintedOnchainHash.slice(-6)}), tetapi gagal dicatat di server TourPass: ${err.message}`
+        );
       } else if (err instanceof ApiError) {
         const isNetwork = err.code === 'SERVER_UNREACHABLE' || err.status === 0 || err.status >= 502;
         setPayErrorCode(isNetwork ? 'SERVER_UNREACHABLE' : err.code);
@@ -670,8 +727,20 @@ export const CheckoutModal: React.FC<Props> = ({
 
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
               <span className="text-[11px] uppercase font-bold text-slate-400 block">Jumlah yang dibayar</span>
-              <span className="font-mono text-2xl font-black text-[#1B382B] block mt-0.5">{formatToken(tokenAmount, payCoin)}</span>
-              <span className="text-[11px] text-slate-500">Rp {totalAmount.toLocaleString('id-ID')} · {coin.name} di Polygon Amoy</span>
+              <span className="font-mono text-2xl font-black text-[#1B382B] block mt-0.5">{payAmountText}</span>
+              <span className="text-[11px] text-slate-500">
+                {useOnchain
+                  ? `Harga resmi dari smart contract · ${MOCK_USDC_SYMBOL} (token uji, tanpa nilai uang) di Polygon Amoy`
+                  : `Rp ${totalAmount.toLocaleString('id-ID')} · ${coin.name} di Polygon Amoy`}
+              </span>
+              {useOnchain && onchainQuoteError && (
+                <span className="mt-1 block text-[11px] font-semibold text-rose-600">{onchainQuoteError}</span>
+              )}
+              {useOnchain && onchainQuote && !onchainQuote.active && (
+                <span className="mt-1 block text-[11px] font-semibold text-rose-600">
+                  Sesi ini belum dibuka di smart contract. Admin perlu menjalankan skrip configure-slots.
+                </span>
+              )}
             </div>
 
             {/* Option A: connected wallet */}
@@ -679,20 +748,26 @@ export const CheckoutModal: React.FC<Props> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-[#1B382B]">
                   <Wallet className="h-4 w-4" />
-                  {walletMode === 'metamask' ? 'MetaMask Terhubung (Polygon Amoy)' : 'Dompet Demo (Simulasi Lokal)'}
+                  {useOnchain
+                    ? 'MetaMask · Mint On-Chain (Polygon Amoy)'
+                    : walletMode === 'metamask'
+                    ? 'MetaMask Terhubung (Polygon Amoy)'
+                    : 'Dompet Demo (Simulasi Lokal)'}
                 </span>
                 <span className="font-mono text-[11px] text-slate-500">
-                  Saldo: <strong className={insufficient ? 'text-rose-600' : 'text-slate-900'}>{formatToken(coinBalance, payCoin)}</strong>
+                  Saldo: <strong className={insufficient ? 'text-rose-600' : 'text-slate-900'}>{payBalanceText}</strong>
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className={`rounded-xl border p-2.5 ${payPhase === 'minting' || step > 3 ? 'border-emerald-300 bg-emerald-50' : payPhase === 'approving' ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-                  <span className="font-bold block text-slate-900">1. {walletMode === 'metamask' ? 'Otorisasi Wallet' : 'approve()'}</span>
-                  <span className="text-slate-500">Izinkan penarikan {formatToken(tokenAmount, payCoin)}</span>
+                  <span className="font-bold block text-slate-900">
+                    1. {useOnchain ? `approve() ${MOCK_USDC_SYMBOL}` : walletMode === 'metamask' ? 'Otorisasi Wallet' : 'approve()'}
+                  </span>
+                  <span className="text-slate-500">Izinkan penarikan {payAmountText}</span>
                 </div>
                 <div className={`rounded-xl border p-2.5 ${payPhase === 'minting' ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-                  <span className="font-bold block text-slate-900">2. mintPass()</span>
+                  <span className="font-bold block text-slate-900">2. {useOnchain ? 'mintPasses()' : 'mintPass()'}</span>
                   <span className="text-slate-500">Token ditarik & {ticketCount} tiket dicetak</span>
                 </div>
               </div>
@@ -728,7 +803,7 @@ export const CheckoutModal: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handlePayStablecoin}
-                disabled={payPhase !== 'idle'}
+                disabled={payPhase !== 'idle' || (useOnchain && (!onchainQuote || !onchainQuote.active))}
                 className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#244436] hover:bg-[#1A3328] py-3 text-xs font-bold text-white shadow-sm cursor-pointer disabled:opacity-60"
               >
                 {payPhase !== 'idle' && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -738,7 +813,11 @@ export const CheckoutModal: React.FC<Props> = ({
                       ? 'Menunggu konfirmasi di MetaMask…'
                       : `Menunggu approve ${payCoin}…`
                     : payPhase === 'minting'
-                    ? 'Menarik token & mencetak tiket…'
+                    ? useOnchain
+                      ? 'Konfirmasi mintPasses di MetaMask & menunggu blok…'
+                      : 'Menarik token & mencetak tiket…'
+                    : useOnchain
+                    ? `Bayar ${payAmountText} & Mint NFT via MetaMask`
                     : walletMode === 'metamask'
                     ? `Bayar ${formatToken(tokenAmount, payCoin)} via MetaMask`
                     : `Bayar ${formatToken(tokenAmount, payCoin)} (Simulasi)`}
@@ -767,7 +846,9 @@ export const CheckoutModal: React.FC<Props> = ({
             </div>
 
             <p className="text-[11px] text-slate-500 text-center">
-              Gas dibayar Paymaster Balai (ERC-4337). Anda hanya membutuhkan saldo {payCoin}.
+              {useOnchain
+                ? `Gas dibayar dengan POL uji dari dompet Anda. Butuh saldo ${MOCK_USDC_SYMBOL} dan sedikit POL di Polygon Amoy.`
+                : `Gas dibayar Paymaster Balai (ERC-4337). Anda hanya membutuhkan saldo ${payCoin}.`}
             </p>
           </div>
         )}
@@ -810,8 +891,16 @@ export const CheckoutModal: React.FC<Props> = ({
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Standar Token</span>
-                <span className="font-mono text-purple-700 font-bold">ERC-721 (Rancangan Amoy)</span>
+                <span className="font-mono text-purple-700 font-bold">
+                  {isOnChainResult ? 'ERC-721 TPASS (Polygon Amoy)' : 'ERC-721 (Rancangan Amoy)'}
+                </span>
               </div>
+              {isOnChainResult && chainTokenIds.length > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Token ID On-Chain</span>
+                  <span className="font-mono text-slate-900 font-bold">{chainTokenIds.map((id) => `#${id}`).join(', ')}</span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-600">
                 <span>Destinasi</span>
                 <span className="text-slate-900 font-semibold">{destination.shortName}</span>
@@ -822,11 +911,13 @@ export const CheckoutModal: React.FC<Props> = ({
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Token Pembayaran</span>
-                <span className="font-mono text-slate-900">{coin.name === payCoin ? payCoin : `${coin.name} (${payCoin})`}</span>
+                <span className="font-mono text-slate-900">
+                  {isOnChainResult && useOnchain ? `${MOCK_USDC_SYMBOL} (token uji)` : coin.name === payCoin ? payCoin : `${coin.name} (${payCoin})`}
+                </span>
               </div>
               <div className="flex justify-between border-t border-slate-200 pt-2 text-slate-800 font-bold">
                 <span>Total Dibayar</span>
-                <span className="font-mono text-[#244436]">{formatToken(tokenAmount, payCoin)}</span>
+                <span className="font-mono text-[#244436]">{isOnChainResult && useOnchain ? payAmountText : formatToken(tokenAmount, payCoin)}</span>
               </div>
             </div>
 

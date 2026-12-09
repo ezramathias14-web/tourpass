@@ -23,9 +23,34 @@ Proyek mata kuliah **Basic Blockchain Programming**.
 | Frontend | React 19, Vite, TypeScript, Tailwind CSS, motion, recharts, ethers |
 | Backend | Node.js 24, Express |
 | Database | SQLite bawaan Node (`node:sqlite`) |
-| Blockchain (rancangan) | Solidity ERC-721 + ERC-2981, stablecoin ERC-20, paymaster ERC-4337, Polygon Amoy |
+| Blockchain | Solidity 0.8.24 `TourPassNFTV2` (ERC-721 + ERC-2981, OpenZeppelin 5.2), MockUSDC ERC-20, Hardhat, ethers v6, MetaMask, Polygon Amoy |
 
-> Versi demo mencatat transaksi pada simulasi lokal (SQLite) dengan status `isOnChain: false`; lihat `docs/DEPLOYMENT_POLYGON_AMOY.md` untuk deployment testnet lanjutan.
+> Secara default aplikasi berjalan dalam **mode demo**: transaksi dicatat di simulasi lokal (SQLite) dengan status `isOnChain: false`.
+> Aktifkan **mode on-chain** (lihat di bawah) agar checkout lewat MetaMask membayar mUSDC dan mencetak tiket ERC-721 sungguhan di Polygon Amoy.
+
+## Mode on-chain (Polygon Amoy)
+
+Saat `VITE_TOURPASS_MODE=onchain` dan dompet MetaMask terhubung, checkout berjalan seperti ini:
+
+1. Server membuat **komitmen identitas** (`bytes32`) dari NIK dengan salt rahasia (`NIK_SALT`). NIK tidak pernah dikirim ke blockchain.
+2. Browser membaca harga & kuota slot dari kontrak, lalu meminta `approve()` MockUSDC sebesar total persis.
+3. Browser memanggil `mintPasses()`; kontrak menarik mUSDC ke treasury konservasi dan mencetak 1–4 NFT.
+4. Setelah receipt sukses, server memverifikasi receipt di RPC Amoy (status sukses, dikirim dompet pembeli ke kontrak TourPass, jumlah event `PassMinted` = jumlah pengunjung), lalu mencatat pesanan. Hash yang sama tidak bisa dipakai dua kali.
+
+Langkah penyiapan (sekali, oleh admin):
+
+```bash
+cd blockchain && npm install && cp .env.example .env   # isi DEPLOYER_PRIVATE_KEY dompet testnet khusus
+npm test                                              # uji kontrak
+npm run deploy:amoy                                   # catat MOCK_USDC_ADDRESS & TOURPASS_CONTRACT_ADDRESS ke blockchain/.env
+npm run slots:amoy                                    # buka slot kunjungan dari blockchain/slots.json
+FAUCET_TO=0xDompetPenguji npm run faucet:amoy         # kirim mUSDC uji ke dompet penguji
+```
+
+Lalu isi `.env` di root (lihat `.env.example`): `VITE_TOURPASS_MODE=onchain`, `VITE_TOURPASS_CONTRACT_ADDRESS`, `VITE_TOURPASS_MOCK_USDC_ADDRESS`, dan `NIK_SALT`. Penguji butuh sedikit POL uji (faucet Polygon Amoy) untuk gas.
+Jika data destinasi/tanggal/harga berubah, jalankan `npm run onchain:slots` lalu `npm run slots:amoy` lagi.
+
+Belum on-chain (masih simulasi): pemindaian gerbang (`redeemTicket`), pengalihan nama (`transferName`) dan resale. MockUSDC adalah token uji tanpa nilai uang, dan kontrak belum diaudit.
 
 ## Menjalankan
 
@@ -48,15 +73,19 @@ Peta Google Maps bersifat opsional: salin `.env.example` menjadi `.env` lalu isi
 | `npm run test:api` | Uji 40 skenario API, idempotency, anti-calo & ECDSA auth (server harus menyala) |
 | `npm run test:regression` | Jalankan seluruh uji regresi frontend + API (65 skenario lintas 5 kategori) |
 | `npm run lint` | Pemeriksaan TypeScript |
+| `npm run test:contracts` | Uji smart contract Hardhat di `blockchain/` (butuh `npm install` di folder itu) |
+| `npm run onchain:slots` | Ekspor slot kunjungan aplikasi ke `blockchain/slots.json` untuk kontrak |
 | `npm run build:static` | Build versi statis dengan data di browser (untuk hosting seperti Vercel) |
 
 ## Struktur folder
 
 | Folder / file | Isi |
 | --- | --- |
-| `contracts/` | Smart contract Solidity `TourPassNFT.sol` (ERC-721 + aturan anti-calo + pembayaran stablecoin) |
+| `contracts/` | Rancangan awal `TourPassNFT.sol` (ditampilkan di tab Kode Smart Contract) |
+| `blockchain/` | Workspace Hardhat: `TourPassNFTV2.sol`, `MockUSDC.sol`, tes, skrip deploy/slot/faucet Polygon Amoy |
 | `src/components/` | Komponen UI React |
 | `src/data/` | Data destinasi, aturan anti-calo, validasi form, stablecoin, data blockchain demo |
+| `src/utils/tourPassOnchain.ts` | Integrasi MetaMask: baca slot, approve mUSDC, `mintPasses`, baca event `PassMinted` |
 | `src/api/` | Klien API dan backend versi browser |
 | `server/` | Backend Express: rute API, database SQLite, QR HMAC, ECDSA auth, rate limiter |
 | `scripts/` | Uji otomatis (form, API, dan regresi) |

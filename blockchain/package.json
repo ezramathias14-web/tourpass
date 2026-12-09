@@ -1,0 +1,26 @@
+{
+  "name": "tourpass-blockchain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Polygon Amoy smart-contract workspace for TourPass",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "test:coverage": "hardhat coverage",
+    "deploy:amoy": "hardhat run scripts/deploy-amoy.ts --network amoy",
+    "deploy:local": "hardhat run scripts/deploy-amoy.ts --network localhost",
+    "slots:amoy": "hardhat run scripts/configure-slots.ts --network amoy",
+    "slots:local": "hardhat run scripts/configure-slots.ts --network localhost",
+    "faucet:amoy": "hardhat run scripts/faucet.ts --network amoy",
+    "faucet:local": "hardhat run scripts/faucet.ts --network localhost",
+    "node": "hardhat node"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "5.2.0",
+    "dotenv": "^16.4.7",
+    "hardhat": "^2.22.18",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.3"
+  }
+}
