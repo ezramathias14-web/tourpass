@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { 
   Search, 
-  MapPin, 
   Calendar, 
   ChevronDown, 
   Compass, 
@@ -171,147 +170,179 @@ export const Hero: React.FC<Props> = ({
             Setiap tiket terikat ke NIK pemegangnya dan dicocokkan dengan KTP di gerbang. Bot pemborong kuota diblokir, harga tidak bisa dinaikkan saat dialihkan, dan QR berganti tiap 15 detik sehingga tangkapan layar tidak berlaku.
           </p>
 
-          {/* Search Bar matching Template 1 layout (Destination | Dates | Guests | Search) */}
-          <div className="mt-7 rounded-2xl bg-white p-2 sm:p-2.5 shadow-lg border border-[#E6E0D4] max-w-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3">
-            
-            {/* 1. DESTINASI */}
-            <div className="flex-1 min-w-0 px-2.5 py-1">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                DESTINASI TUJUAN
-              </span>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-[#1B382B] shrink-0" />
-                <input
-                  type="text"
-                  placeholder="Bromo, Borobudur, Ijen..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-transparent text-xs sm:text-sm font-semibold text-stone-900 placeholder:text-stone-400 focus:outline-none truncate"
-                />
-              </div>
-            </div>
-
-            {/* Divider */}
-            <div className="hidden sm:block h-8 w-[1px] bg-stone-200 shrink-0" />
-
-            {/* 2. TANGGAL */}
-            <div className="relative flex-1 min-w-0 px-2.5 py-1">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                TANGGAL
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDatePopupOpen(!datePopupOpen);
-                  setGuestPopupOpen(false);
-                }}
-                className="w-full flex items-center justify-between text-left mt-0.5 text-xs sm:text-sm font-semibold text-stone-900 hover:text-stone-950 truncate cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5 truncate">
-                  <Calendar className="w-3.5 h-3.5 text-[#244436] shrink-0" />
-                  <span className="truncate">{availableDates[selectedDateIndex]?.label}</span>
-                </div>
-                <ChevronDown className="w-3 h-3 text-stone-400 ml-1 shrink-0" />
-              </button>
-
-              {datePopupOpen && (
-                <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-2 w-60 rounded-2xl border border-stone-200 bg-white p-2 shadow-2xl z-30">
-                  {availableDates.map((d, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => {
-                        sound.tap();
-                        setSelectedDateIndex(idx);
-                        setDatePopupOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between p-2 rounded-xl text-xs text-left transition-all cursor-pointer ${
-                        selectedDateIndex === idx
-                          ? 'bg-[#1B382B]/10 text-[#1B382B] font-bold'
-                          : 'hover:bg-stone-50 text-stone-700'
-                      }`}
-                    >
-                      <span>{d.label}</span>
-                      <span className="text-[10px] text-stone-400 font-normal">{d.sub}</span>
-                    </button>
-                  ))}
-                </div>
+          {/* Large High-Contrast Search Bar (Mockup Improvement) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sound.tap();
+              onTriggerSearch();
+            }}
+            className="mt-7 max-w-2xl"
+          >
+            <div className="flex items-center gap-2 rounded-2xl bg-white p-2.5 pl-4 shadow-lg border-2 border-[#1B382B]/40 focus-within:border-[#1B382B] focus-within:ring-2 focus-within:ring-[#1B382B]/15 transition-all">
+              <Search className="w-5 h-5 text-[#1B382B] shrink-0" />
+              <input
+                type="text"
+                placeholder="Cari destinasi, taman nasional, atau lokasi..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-transparent py-2.5 text-sm sm:text-base font-medium text-stone-900 placeholder:text-stone-500 focus:outline-none min-w-0"
+                aria-label="Cari destinasi atau lokasi"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.tap();
+                    setSearchQuery('');
+                  }}
+                  className="text-xs font-semibold text-stone-500 hover:text-stone-800 px-2 py-1 cursor-pointer shrink-0"
+                >
+                  Hapus
+                </button>
               )}
+              <button
+                type="submit"
+                className="bg-[#1B382B] hover:bg-[#142A20] text-white px-6 py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm shrink-0 whitespace-nowrap"
+              >
+                <span>Cari</span>
+              </button>
             </div>
 
-            {/* Divider */}
-            <div className="hidden sm:block h-8 w-[1px] bg-stone-200 shrink-0" />
+            {/* Compact Date & Guest Controls below Search Bar */}
+            <div className="mt-3 flex flex-wrap items-center gap-2.5 text-xs">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDatePopupOpen(!datePopupOpen);
+                    setGuestPopupOpen(false);
+                  }}
+                  className="flex items-center gap-2 rounded-xl border border-[#E6E0D4] bg-white px-3 py-2 font-semibold text-stone-800 hover:border-[#1B382B]/40 transition-colors cursor-pointer"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-[#1B382B]" />
+                  <span>{availableDates[selectedDateIndex]?.label}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                </button>
 
-            {/* 3. PENGUNJUNG / GUESTS */}
-            <div className="relative min-w-0 sm:w-28 px-2.5 py-1">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-400">
-                PENGUNJUNG
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setGuestPopupOpen(!guestPopupOpen);
-                  setDatePopupOpen(false);
-                }}
-                className="w-full flex items-center justify-between text-left mt-0.5 text-xs sm:text-sm font-semibold text-stone-900 hover:text-stone-950 truncate cursor-pointer"
-              >
-                <div className="flex items-center gap-1.5 truncate">
-                  <Users className="w-3.5 h-3.5 text-[#244436] shrink-0" />
-                  <span>{guestCount} orang</span>
-                </div>
-                <ChevronDown className="w-3 h-3 text-stone-400 ml-1 shrink-0" />
-              </button>
+                {datePopupOpen && (
+                  <div className="absolute top-full left-0 mt-2 w-60 rounded-2xl border border-stone-200 bg-white p-2 shadow-2xl z-30">
+                    {availableDates.map((d, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          sound.tap();
+                          setSelectedDateIndex(idx);
+                          setDatePopupOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between p-2 rounded-xl text-xs text-left transition-all cursor-pointer ${
+                          selectedDateIndex === idx
+                            ? 'bg-[#1B382B]/10 text-[#1B382B] font-bold'
+                            : 'hover:bg-stone-50 text-stone-700'
+                        }`}
+                      >
+                        <span>{d.label}</span>
+                        <span className="text-[10px] text-stone-400 font-normal">{d.sub}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-              {guestPopupOpen && (
-                <div className="absolute top-full right-0 mt-2 w-48 rounded-2xl border border-stone-200 bg-white p-3 shadow-2xl z-30 space-y-2">
-                  <span className="text-[11px] font-bold text-stone-700 block">Atur Jumlah Tiket</span>
-                  <div className="flex items-center justify-between">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGuestPopupOpen(!guestPopupOpen);
+                    setDatePopupOpen(false);
+                  }}
+                  className="flex items-center gap-2 rounded-xl border border-[#E6E0D4] bg-white px-3 py-2 font-semibold text-stone-800 hover:border-[#1B382B]/40 transition-colors cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5 text-[#1B382B]" />
+                  <span>{guestCount} pengunjung</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                </button>
+
+                {guestPopupOpen && (
+                  <div className="absolute top-full left-0 mt-2 w-48 rounded-2xl border border-stone-200 bg-white p-3 shadow-2xl z-30 space-y-2">
+                    <span className="text-[11px] font-bold text-stone-700 block">Atur Jumlah Tiket</span>
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        disabled={guestCount <= 1}
+                        onClick={() => {
+                          sound.tap();
+                          setGuestCount(Math.max(1, guestCount - 1));
+                        }}
+                        className="w-7 h-7 rounded-full border border-stone-300 disabled:opacity-40 flex items-center justify-center font-bold text-xs cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="font-mono text-xs font-bold tabular-nums">{guestCount} tiket</span>
+                      <button
+                        type="button"
+                        disabled={guestCount >= 4}
+                        onClick={() => {
+                          sound.tap();
+                          setGuestCount(Math.min(4, guestCount + 1));
+                        }}
+                        className="w-7 h-7 rounded-full border border-stone-300 disabled:opacity-40 flex items-center justify-center font-bold text-xs cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      disabled={guestCount <= 1}
-                      onClick={() => {
-                        sound.tap();
-                        setGuestCount(Math.max(1, guestCount - 1));
-                      }}
-                      className="w-7 h-7 rounded-full border border-stone-300 disabled:opacity-40 flex items-center justify-center font-bold text-xs"
+                      onClick={() => setGuestPopupOpen(false)}
+                      className="w-full text-center text-[10px] text-stone-500 hover:text-stone-800 pt-1 border-t border-stone-100 cursor-pointer"
                     >
-                      -
-                    </button>
-                    <span className="font-mono text-xs font-bold">{guestCount} tiket</span>
-                    <button
-                      type="button"
-                      disabled={guestCount >= 4}
-                      onClick={() => {
-                        sound.tap();
-                        setGuestCount(Math.min(4, guestCount + 1));
-                      }}
-                      className="w-7 h-7 rounded-full border border-stone-300 disabled:opacity-40 flex items-center justify-center font-bold text-xs"
-                    >
-                      +
+                      Tutup
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setGuestPopupOpen(false)}
-                    className="w-full text-center text-[10px] text-stone-500 hover:text-stone-800 pt-1 border-t border-stone-100"
-                  >
-                    Tutup
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
+          </form>
 
-            {/* Search Button */}
-            <button
-              type="button"
-              onClick={() => {
-                sound.tap();
-                onTriggerSearch();
-              }}
-              className="bg-[#1B382B] hover:bg-[#152e23] text-white px-5 py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shrink-0"
-            >
-              <Search className="w-4 h-4 text-emerald-300" />
-              <span>Cari Tiket</span>
-            </button>
+          {/* Destinasi Populer Quick-Pick Cards (Mockup Improvement) */}
+          <div className="mt-6 max-w-2xl">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-[#C25336] mb-2.5">
+              DESTINASI POPULER
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                { id: 'bromo', name: 'Gunung Bromo', region: 'Jawa Timur' },
+                { id: 'borobudur', name: 'Candi Borobudur', region: 'Jawa Tengah' },
+                { id: 'komodo', name: 'Pulau Komodo', region: 'Nusa Tenggara Timur' }
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    sound.tap();
+                    if (onViewSpotlightDestination) {
+                      onViewSpotlightDestination(item.id);
+                    } else {
+                      setSearchQuery(item.name);
+                      onTriggerSearch();
+                    }
+                  }}
+                  className="group text-left rounded-xl border border-[#E6E0D4] bg-white hover:border-[#1B382B] hover:shadow-sm px-3.5 py-2.5 transition-all cursor-pointer"
+                >
+                  <span className="block font-bold text-xs sm:text-sm text-[#1B382B] group-hover:text-[#C25336] transition-colors truncate">
+                    {item.name}
+                  </span>
+                  <span className="block text-[11px] text-stone-500 truncate mt-0.5">
+                    {item.region}
+                  </span>
+                  <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B382B]">
+                    <span>Lihat informasi & kuota</span>
+                    <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Trust Guarantees */}

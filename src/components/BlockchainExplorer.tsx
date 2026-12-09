@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { 
   BlockchainBlock, 
   BlockchainTransaction, 
-  SMART_CONTRACT 
+  SMART_CONTRACT,
+  TX_STATUS_META,
+  TransactionStatus,
+  normalizeTransactionStatus
 } from '../data/blockchain';
 // Kode smart contract dibaca langsung dari contracts/TourPassNFT.sol saat build (Vite ?raw)
 import TOURPASS_NFT_SOURCE from '../../contracts/TourPassNFT.sol?raw';
@@ -27,10 +30,21 @@ import {
   Clock,
   Sparkles,
   Info,
-  Trees
+  Trees,
+  AlertTriangle,
+  Globe,
+  ShieldAlert,
+  XCircle
 } from 'lucide-react';
 import { ConservationAnalytics } from './ConservationAnalytics';
 import { sound } from '../utils/sound';
+import {
+  AmoyRpcStatus,
+  DEPLOYED_CONTRACT_ADDRESS,
+  fetchAmoyRpcStatus,
+  IS_CONTRACT_DEPLOYED,
+  POLYGON_AMOY
+} from '../utils/web3';
 
 interface Props {
   blocks: BlockchainBlock[];
@@ -54,8 +68,27 @@ export const BlockchainExplorer: React.FC<Props> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | TransactionStatus>('ALL');
   const [queryTokenId, setQueryTokenId] = useState(1042);
   const [readResult, setReadResult] = useState<string | null>(null);
+  const [rpcStatus, setRpcStatus] = useState<AmoyRpcStatus | null>(null);
+  const [loadingRpc, setLoadingRpc] = useState(false);
+
+  const loadRpcStatus = useCallback(async () => {
+    setLoadingRpc(true);
+    try {
+      const status = await fetchAmoyRpcStatus();
+      setRpcStatus(status);
+    } finally {
+      setLoadingRpc(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRpcStatus();
+  }, [loadRpcStatus]);
+
+  const activeContractAddress = IS_CONTRACT_DEPLOYED ? DEPLOYED_CONTRACT_ADDRESS : SMART_CONTRACT.address;
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(TOURPASS_NFT_SOURCE);
@@ -65,18 +98,24 @@ export const BlockchainExplorer: React.FC<Props> = ({
   };
 
   const handleCopyAddress = () => {
-    navigator.clipboard.writeText(SMART_CONTRACT.address);
+    navigator.clipboard.writeText(activeContractAddress);
     setCopiedAddress(true);
     sound.tap();
     setTimeout(() => setCopiedAddress(false), 2000);
   };
 
-  const filteredTxs = transactions.filter((tx) => 
-    tx.txHash.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    tx.method.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    tx.destName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    String(tx.tokenId).includes(searchQuery)
-  );
+  const filteredTxs = transactions.filter((tx) => {
+    const normalizedStatus = normalizeTransactionStatus(tx.status);
+    if (statusFilter !== 'ALL' && normalizedStatus !== statusFilter) return false;
+    const q = searchQuery.toLowerCase();
+    return (
+      tx.txHash.toLowerCase().includes(q) ||
+      tx.method.toLowerCase().includes(q) ||
+      tx.destName.toLowerCase().includes(q) ||
+      normalizedStatus.toLowerCase().includes(q) ||
+      String(tx.tokenId).includes(q)
+    );
+  });
 
   const handleExecuteRead = (funcName: string) => {
     sound.tap();
@@ -102,27 +141,29 @@ export const BlockchainExplorer: React.FC<Props> = ({
     }
   };
 
-  const activePassForMetadata = passes.find(p => p.tokenId === queryTokenId) || passes[0];
+  const activePassForMetadata = passes.find(p => p.tokenId === queryTokenId) || passes[0] || null;
   const activeDestForMetadata = destinations.find(d => d.id === activePassForMetadata?.destId) || destinations[0];
 
-  const ipfsMetadataJson = {
-    name: `Nusantara Smart Pass #${activePassForMetadata.tokenId} - ${activeDestForMetadata.shortName}`,
-    description: `Official on-chain entry pass and conservation credential for ${activeDestForMetadata.name}`,
-    image: `ipfs://bafybeig.../${activeDestForMetadata.id}.jpg`,
-    external_url: `https://tourpass.id/ticket/${activePassForMetadata.tokenId}`,
-    attributes: [
-      { trait_type: "Destinasi", value: activeDestForMetadata.name },
-      { trait_type: "Balai Konservasi", value: activeDestForMetadata.parkAuthority },
-      { trait_type: "Tanggal Kunjungan", value: activePassForMetadata.visitDate },
-      { trait_type: "Sesi Waktu", value: `${activePassForMetadata.slotTime} ${activeDestForMetadata.timezone}` },
-      { trait_type: "Pos Masuk", value: activePassForMetadata.slotNumber },
-      { trait_type: "Status Tiket", value: activePassForMetadata.status.toUpperCase() },
-      { trait_type: "Biaya Resmi", value: `Rp ${activePassForMetadata.pricePaid.toLocaleString('id-ID')}` },
-      { trait_type: "Royalti Balai", value: "5.00% (EIP-2981)" },
-      { trait_type: "Anti-Scalping Cap", value: "Tanpa mark-up (maks. harga asli)" },
-      { trait_type: "NIK Hash", value: `keccak256(${activePassForMetadata.holderNik.slice(0, 6)}...` }
-    ]
-  };
+  const ipfsMetadataJson = activePassForMetadata
+    ? {
+        name: `Nusantara Smart Pass #${activePassForMetadata.tokenId} - ${activeDestForMetadata.shortName}`,
+        description: `Official on-chain entry pass and conservation credential for ${activeDestForMetadata.name}`,
+        image: `ipfs://bafybeig.../${activeDestForMetadata.id}.jpg`,
+        external_url: `https://tourpass.id/ticket/${activePassForMetadata.tokenId}`,
+        attributes: [
+          { trait_type: "Destinasi", value: activeDestForMetadata.name },
+          { trait_type: "Balai Konservasi", value: activeDestForMetadata.parkAuthority },
+          { trait_type: "Tanggal Kunjungan", value: activePassForMetadata.visitDate },
+          { trait_type: "Sesi Waktu", value: `${activePassForMetadata.slotTime} ${activeDestForMetadata.timezone}` },
+          { trait_type: "Pos Masuk", value: activePassForMetadata.slotNumber },
+          { trait_type: "Status Tiket", value: activePassForMetadata.status.toUpperCase() },
+          { trait_type: "Biaya Resmi", value: `Rp ${activePassForMetadata.pricePaid.toLocaleString('id-ID')}` },
+          { trait_type: "Royalti Balai", value: "5.00% (EIP-2981)" },
+          { trait_type: "Anti-Scalping Cap", value: "Tanpa mark-up (maks. harga asli)" },
+          { trait_type: "NIK Hash", value: `keccak256(${activePassForMetadata.holderNik.slice(0, 6)}...` }
+        ]
+      }
+    : null;
 
   return (
     <div className="py-2 sm:py-4 max-w-7xl mx-auto space-y-6">
@@ -143,20 +184,34 @@ export const BlockchainExplorer: React.FC<Props> = ({
             </div>
 
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Buku Besar & Smart Contract Explorer
+              Riwayat Transaksi &amp; Transparansi
             </h1>
             <p className="text-xs sm:text-sm text-emerald-100/90 mt-2 leading-relaxed">
               Arsitektur terdesentralisasi sistem <strong>TourPass Nusantara</strong>: Tiket diterbitkan sebagai <strong>NFT ERC-721</strong> dengan aturan anti-calo tertanam di smart contract (tanpa mark-up, 1 NIK 1 tiket), pembayaran stablecoin IDRX/USDC/USDT, royalti otomatis 5% untuk dana konservasi balai (EIP-2981), serta validasi gerbang terenkripsi untuk mencegah tiket ganda.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row md:flex-col gap-2 shrink-0">
-            <div className="rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-3.5 text-xs space-y-1">
-              <span className="text-[10px] text-emerald-200 uppercase font-bold tracking-wider block">
-                Smart Contract Terverifikasi
-              </span>
+          <div className="flex flex-col sm:flex-row md:flex-col gap-2 shrink-0 max-w-xs">
+            <div className="rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-3.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] text-emerald-200 uppercase font-bold tracking-wider">
+                  {IS_CONTRACT_DEPLOYED ? 'Smart Contract Live (Amoy)' : 'Kontrak Demo (Simulasi Lokal)'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.tap();
+                    loadRpcStatus();
+                  }}
+                  disabled={loadingRpc}
+                  className="text-emerald-200 hover:text-white cursor-pointer"
+                  title="Segarkan status RPC Polygon Amoy"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingRpc ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
               <div className="flex items-center gap-2 font-mono font-bold text-sm text-white">
-                <span>{SMART_CONTRACT.address.slice(0, 8)}...{SMART_CONTRACT.address.slice(-6)}</span>
+                <span>{activeContractAddress.slice(0, 8)}...{activeContractAddress.slice(-6)}</span>
                 <button
                   type="button"
                   onClick={handleCopyAddress}
@@ -166,9 +221,32 @@ export const BlockchainExplorer: React.FC<Props> = ({
                   <Copy className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <span className="text-[10px] text-slate-300 block">
-                Standard: ERC-721 + EIP-2981
-              </span>
+              <div className="text-[10px] text-slate-200 flex items-center gap-1.5">
+                <Globe className="w-3 h-3 text-emerald-300 shrink-0" />
+                {rpcStatus?.online ? (
+                  <span>
+                    RPC Amoy: Blok #{rpcStatus.blockNumber?.toLocaleString('id-ID')} · {rpcStatus.gasGwei} Gwei
+                  </span>
+                ) : (
+                  <span>{loadingRpc ? 'Menghubungkan RPC Amoy...' : 'RPC Amoy offline / timeout'}</span>
+                )}
+              </div>
+              {!IS_CONTRACT_DEPLOYED && (
+                <div className="text-[10px] text-amber-200/95 leading-snug">
+                  Kontrak testnet belum di-deploy (`VITE_TOURPASS_CONTRACT_ADDRESS` kosong); transaksi dicatat di buku besar SQLite lokal.
+                </div>
+              )}
+              {IS_CONTRACT_DEPLOYED && (
+                <a
+                  href={`${POLYGON_AMOY.explorerBaseUrl}/address/${activeContractAddress}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[10px] text-emerald-200 hover:text-white underline"
+                >
+                  <span>Lihat Kontrak di PolygonScan</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -201,7 +279,7 @@ export const BlockchainExplorer: React.FC<Props> = ({
             }`}
           >
             <Database className="w-3.5 h-3.5" />
-            <span>Buku Besar & Transaksi Live</span>
+            <span>Riwayat Transaksi Live</span>
           </button>
 
           <button
@@ -262,16 +340,18 @@ export const BlockchainExplorer: React.FC<Props> = ({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
               <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">
-                Tinggi Blok Terakhir
+                Blok Riwayat / RPC Amoy
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="font-mono text-2xl font-black text-slate-900">
+                <span className="font-mono text-xl font-black text-slate-900">
                   #{blocks[0]?.blockNumber}
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-700">● Live</span>
+                <span className="text-[11px] font-semibold text-amber-700">● Lokal</span>
               </div>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
-                Waktu blok rata-rata: ~2.1 detik
+              <span className="text-[11px] text-slate-500 block mt-0.5 font-mono">
+                {rpcStatus?.online
+                  ? `RPC Amoy Live: #${rpcStatus.blockNumber?.toLocaleString('id-ID')}`
+                  : 'RPC Amoy: belum terhubung'}
               </span>
             </div>
 
@@ -361,7 +441,7 @@ export const BlockchainExplorer: React.FC<Props> = ({
                 <div className="flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-[#D96549]" />
                   <h3 className="font-bold text-sm text-slate-900">
-                    Buku Besar Transaksi Tiket (Transaction Log)
+                    Riwayat &amp; Transparansi Transaksi Tiket
                   </h3>
                 </div>
 
@@ -370,7 +450,7 @@ export const BlockchainExplorer: React.FC<Props> = ({
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
-                    placeholder="Cari Tx Hash, Token ID, Method..."
+                    placeholder="Cari Tx Hash, Token ID, Status..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-700 w-full sm:w-60"
@@ -378,23 +458,68 @@ export const BlockchainExplorer: React.FC<Props> = ({
                 </div>
               </div>
 
+              {/* Status Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['ALL', 'SUCCESS', 'REVERTED', 'PENDING', 'FAILED'] as const).map((st) => {
+                  const active = statusFilter === st;
+                  const meta = st === 'ALL' ? null : TX_STATUS_META[st];
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        sound.tap();
+                        setStatusFilter(st);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? st === 'ALL'
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : `${meta?.chipClass} border-current`
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {st === 'ALL' ? `Semua (${transactions.length})` : st}
+                    </button>
+                  );
+                })}
+              </div>
+
               {filteredTxs.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
-                  Tidak ada transaksi yang cocok dengan kata kunci pencarian.
+                  Tidak ada transaksi yang cocok dengan filter atau kata kunci pencarian.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {filteredTxs.map((tx) => (
+                  {filteredTxs.map((tx) => {
+                    const txStatus = normalizeTransactionStatus(tx.status);
+                    const statusMeta = TX_STATUS_META[txStatus];
+                    const StatusIcon =
+                      txStatus === 'SUCCESS'
+                        ? CheckCircle2
+                        : txStatus === 'REVERTED'
+                        ? ShieldAlert
+                        : txStatus === 'PENDING'
+                        ? Clock
+                        : XCircle;
+
+                    return (
                     <div
                       key={tx.txHash}
                       onClick={() => {
                         sound.tap();
                         onSelectTx(tx);
                       }}
-                      className="p-3.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs group"
+                      className={`p-3.5 rounded-2xl border bg-white hover:bg-slate-50 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs group ${
+                        txStatus === 'REVERTED' || txStatus === 'FAILED'
+                          ? 'border-rose-200/80'
+                          : txStatus === 'PENDING'
+                          ? 'border-amber-200/80'
+                          : 'border-slate-200'
+                      }`}
                     >
                       <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold ${
                             tx.method === 'mintPass'
                               ? 'bg-emerald-100 text-emerald-800'
@@ -410,6 +535,17 @@ export const BlockchainExplorer: React.FC<Props> = ({
                           <span className="text-[10px] text-slate-400 font-mono">
                             Blok #{tx.blockNumber}
                           </span>
+                          {tx.isOnChain ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">
+                              <Globe className="w-2.5 h-2.5" />
+                              <span>On-Chain</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              <span>Simulasi</span>
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-slate-600 truncate">
                           {tx.details}
@@ -422,16 +558,20 @@ export const BlockchainExplorer: React.FC<Props> = ({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>SUCCESS</span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusMeta.badgeClass}`}
+                          title={statusMeta.labelId}
+                        >
+                          <StatusIcon className={`w-3 h-3 ${txStatus === 'PENDING' ? 'animate-pulse' : ''}`} />
+                          <span>{statusMeta.label}</span>
                         </span>
                         <span className="text-slate-400 group-hover:text-slate-800 transition-transform group-hover:translate-x-0.5">
                           →
                         </span>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -506,6 +646,21 @@ export const BlockchainExplorer: React.FC<Props> = ({
               {/* Code Viewer */}
               <div className="relative rounded-2xl bg-slate-950 p-4 font-mono text-xs text-slate-200 overflow-x-auto max-h-[500px] leading-relaxed shadow-inner">
                 <pre>{TOURPASS_NFT_SOURCE}</pre>
+              </div>
+
+              {/* Testnet Deployment Readiness Card */}
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-slate-700 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#1B382B]">
+                    Status &amp; Persiapan Deployment Polygon Amoy (Testnet)
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-amber-800">
+                    {IS_CONTRACT_DEPLOYED ? `Deployed: ${DEPLOYED_CONTRACT_ADDRESS}` : 'Mode Simulasi Lokal · Siap Deploy'}
+                  </span>
+                </div>
+                <p className="leading-relaxed">
+                  Kontrak <code>contracts/TourPassNFT.sol</code> telah disiapkan untuk Polygon Amoy (Chain ID <code>80002</code>). Selama <code>VITE_TOURPASS_CONTRACT_ADDRESS</code> belum diisi, seluruh pencatatan berjalan pada simulasi SQLite lokal agar alur transaksi tetap dapat diuji tanpa biaya gas atau hambatan testnet. Setelah kontrak di-deploy, isi variabel lingkungan tersebut untuk mengaktifkan transaksi on-chain nyata.
+                </p>
               </div>
             </div>
           )}
@@ -684,27 +839,35 @@ export const BlockchainExplorer: React.FC<Props> = ({
       {/* TAB 4: METADATA IPFS / ERC-721 SCHEMA */}
       {activeTab === 'metadata' && (
         <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-emerald-800" />
-                <h3 className="font-display text-lg font-bold text-slate-900">
-                  ERC-721 IPFS Metadata Schema
-                </h3>
+          {!activePassForMetadata ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              Belum ada tiket untuk menampilkan metadata IPFS / ERC-721.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-5 h-5 text-emerald-800" />
+                    <h3 className="font-display text-lg font-bold text-slate-900">
+                      ERC-721 IPFS Metadata Schema
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Struktur JSON yang tersimpan pada InterPlanetary File System (IPFS) untuk Pass #{activePassForMetadata.tokenId}
+                  </p>
+                </div>
+
+                <div className="text-xs font-mono bg-slate-100 px-3 py-1.5 rounded-xl text-slate-700">
+                  URI: {activePassForMetadata.ipfsMetadataUri}
+                </div>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Struktur JSON yang tersimpan pada InterPlanetary File System (IPFS) untuk Pass #{activePassForMetadata.tokenId}
-              </p>
-            </div>
 
-            <div className="text-xs font-mono bg-slate-100 px-3 py-1.5 rounded-xl text-slate-700">
-              URI: {activePassForMetadata.ipfsMetadataUri}
-            </div>
-          </div>
-
-          <div className="relative rounded-2xl bg-slate-950 p-5 font-mono text-xs text-emerald-400 overflow-x-auto shadow-inner">
-            <pre>{JSON.stringify(ipfsMetadataJson, null, 2)}</pre>
-          </div>
+              <div className="relative rounded-2xl bg-slate-950 p-5 font-mono text-xs text-emerald-400 overflow-x-auto shadow-inner">
+                <pre>{JSON.stringify(ipfsMetadataJson, null, 2)}</pre>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

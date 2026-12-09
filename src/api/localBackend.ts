@@ -4,8 +4,8 @@
  * Dipakai saat build dengan VITE_API_MODE=local (lihat `npm run build:static`).
  */
 import { DESTINATIONS } from '../data/destinations';
-import { INITIAL_BLOCKS, INITIAL_TRANSACTIONS, SMART_CONTRACT } from '../data/blockchain';
-import { ANTI_CALO_RULES, INITIAL_ANTI_CALO_STATS, INITIAL_REPORTS, maskNik, parseTicketCode } from '../data/antiCalo';
+import { INITIAL_BLOCKS, INITIAL_TRANSACTIONS, SMART_CONTRACT, TransactionStatus, normalizeTransactionStatus } from '../data/blockchain';
+import { ANTI_CALO_RULES, INITIAL_ANTI_CALO_STATS, INITIAL_REPORTS, maskNik, parseTicketCode, validateNik } from '../data/antiCalo';
 import { FAUCET_AMOUNTS, INITIAL_STABLE_BALANCES, STABLECOINS, StablecoinSymbol, formatToken, idrToToken } from '../data/stablecoins';
 import { DEMO_NIK, DEMO_WALLET, SERVICE_FEE, VISIT_DATES } from '../data/demo';
 
@@ -15,11 +15,11 @@ const QR_WINDOW_MS = 15_000;
 type PassRow = {
   token_id: number; dest_id: string; visit_date: string; slot_time: string; slot_number: string; price_paid: number;
   status: string; minted_at: string; redeemed_at: string | null; tx_hash: string; block_number: number; owner_wallet: string;
-  holder_name: string; holder_nik: string; transfer_count: number; pay_symbol: string;
+  holder_name: string; holder_nik: string; transfer_count: number; pay_symbol: string; is_on_chain?: boolean;
 };
 type TxRow = {
   txHash: string; blockNumber: number; timestamp: string; from: string; to: string; method: string; tokenId: number;
-  destName: string; valueEth: string; gasFee: string; status: 'SUCCESS' | 'REVERTED'; details: string; seq: number;
+  destName: string; valueEth: string; gasFee: string; status: TransactionStatus; details: string; seq: number; isOnChain?: boolean;
 };
 type BlockRow = {
   blockNumber: number; blockHash: string; parentHash: string; timestamp: string; txCount: number;
@@ -37,6 +37,8 @@ interface Db {
   transactions: TxRow[];
   reports: ReportRow[];
   stats: Record<string, number>;
+  idempotencyKeys: string[];
+  recentFingerprints?: Record<string, number>;
   qrSecret: string;
   seq: number;
 }
@@ -66,6 +68,7 @@ const seed = (): Db => {
     transactions: INITIAL_TRANSACTIONS.map((t, i) => ({ ...t, seq: i - 100 })),
     reports: INITIAL_REPORTS.map((r, i) => ({ ...r, seq: -i })),
     stats: { ...INITIAL_ANTI_CALO_STATS },
+    idempotencyKeys: [],
     qrSecret: randomHex(),
     seq: 0
   };
@@ -131,7 +134,7 @@ const toPass = async (db: Db, r: PassRow, revealNik: boolean) => ({
   ownerWallet: r.owner_wallet, ipfsMetadataUri: `ipfs://bafybeigx47${r.dest_id}${r.token_id}/metadata.json`, listPrice: null,
   securityHash: (await currentQr(db, r.token_id)).code, holderName: r.holder_name,
   holderNik: revealNik ? r.holder_nik : maskNik(r.holder_nik), refreshedAt: Date.now(), transferCount: r.transfer_count,
-  paySymbol: r.pay_symbol
+  paySymbol: r.pay_symbol, isOnChain: Boolean(r.is_on_chain)
 });
 
 const findDestination = (destId: string) => {
@@ -140,22 +143,25 @@ const findDestination = (destId: string) => {
   return dest;
 };
 const getWallet = (db: Db, address: string) => {
+  if (!db.wallets[address] && /^0x[a-fA-F0-9]{40}$/.test(address)) {
+    db.wallets[address] = { matic: 0, ...INITIAL_STABLE_BALANCES };
+  }
   const w = db.wallets[address];
   if (!w) throw new LocalApiError(404, 'WALLET_NOT_FOUND', 'Dompet tidak terdaftar');
   return w;
 };
 const getPass = (db: Db, tokenId: number) => db.passes.find((p) => p.token_id === tokenId);
 
-const appendLedgerTx = (db: Db, tx: Omit<TxRow, 'txHash' | 'blockNumber' | 'timestamp' | 'to' | 'seq'>) => {
+const appendLedgerTx = (db: Db, tx: Omit<TxRow, 'txHash' | 'blockNumber' | 'timestamp' | 'to' | 'seq'> & { txHash?: string; blockNumber?: number }) => {
   const last = db.blocks.reduce<BlockRow | undefined>((m, b) => (!m || b.blockNumber > m.blockNumber ? b : m), undefined);
-  const blockNumber = (last?.blockNumber ?? 18492025) + 1;
-  const txHash = randomHex();
+  const blockNumber = tx.blockNumber ?? (last?.blockNumber ?? 18492025) + 1;
+  const txHash = tx.txHash ?? randomHex();
   const timestamp = new Date().toISOString();
   db.blocks.push({
     blockNumber, blockHash: randomHex(), parentHash: last?.blockHash ?? '0x0', timestamp, txCount: 1,
-    miner: 'Polygon PoS Validator #04 (Nusantara Node)', gasUsed: '380,240 (12.6%)', gasLimit: '30,000,000', baseFee: '28.2 Gwei'
+    miner: tx.isOnChain ? 'Polygon Amoy Testnet Node' : 'Simulasi Lokal · Validator #04', gasUsed: '380,240 (12.6%)', gasLimit: '30,000,000', baseFee: '28.2 Gwei'
   });
-  db.transactions.push({ ...tx, txHash, blockNumber, timestamp, to: SMART_CONTRACT.address, seq: ++db.seq });
+  db.transactions.push({ ...tx, txHash, blockNumber, timestamp, to: SMART_CONTRACT.address, seq: ++db.seq, isOnChain: Boolean(tx.isOnChain) });
   return { txHash, blockNumber };
 };
 
@@ -175,7 +181,7 @@ const routes: [string, RegExp, Handler][] = [
       passes: await Promise.all(owned.map((p) => toPass(db, p, true))),
       quotas: db.quotas,
       blocks: [...db.blocks].sort((a, b) => b.blockNumber - a.blockNumber).slice(0, 12).map((b) => ({ ...b, timestamp: ago(b.timestamp) })),
-      transactions: [...db.transactions].sort((a, b) => b.seq - a.seq).slice(0, 50).map(({ seq: _s, ...t }) => ({ ...t, timestamp: ago(t.timestamp) })),
+      transactions: [...db.transactions].sort((a, b) => b.seq - a.seq).slice(0, 50).map(({ seq: _s, ...t }) => ({ ...t, status: normalizeTransactionStatus(t.status), timestamp: ago(t.timestamp) })),
       reports: [...db.reports].sort((a, b) => b.seq - a.seq).map(({ seq: _s, ...r }) => ({ ...r, reportedAt: ago(r.reportedAt) })),
       stats: db.stats
     };
@@ -198,7 +204,7 @@ const routes: [string, RegExp, Handler][] = [
   }],
 
   ['POST', /^\/orders$/, (db, _p, body) => {
-    const { wallet = DEMO_WALLET, destId, visitDate, slotTime, paySymbol } = body ?? {};
+    const { wallet = DEMO_WALLET, destId, visitDate, slotTime, paySymbol, idempotencyKey, onChainTxHash, onChainBlockNumber } = body ?? {};
     const dest = findDestination(destId);
     if (!VISIT_DATES.includes(visitDate)) throw new LocalApiError(400, 'BAD_DATE', 'Tanggal kunjungan tidak tersedia');
     if (!dest.slots.some((s) => s.time === slotTime)) throw new LocalApiError(400, 'BAD_SLOT', 'Sesi masuk tidak tersedia');
@@ -206,6 +212,38 @@ const routes: [string, RegExp, Handler][] = [
     if (!coin) throw new LocalApiError(400, 'BAD_TOKEN', 'Stablecoin tidak didukung');
     if (!Array.isArray(body?.guests) || body.guests.length === 0) throw new LocalApiError(400, 'BAD_REQUEST', 'Data pengunjung wajib diisi');
     const guests = body.guests.map((g: any) => ({ name: String(g?.name ?? '').trim(), nik: String(g?.nik ?? '').trim() }));
+
+    if (guests.length > ANTI_CALO_RULES.maxTicketsPerOrder) {
+      db.stats.botsBlocked += 1;
+      throw new LocalApiError(400, 'TOO_MANY_TICKETS', `Maksimal ${ANTI_CALO_RULES.maxTicketsPerOrder} tiket per transaksi`);
+    }
+    const seen = new Set<string>();
+    for (const g of guests) {
+      if (g.name.length < 3) throw new LocalApiError(400, 'INVALID_GUESTS', 'Nama lengkap sesuai KTP wajib diisi');
+      const nikErr = validateNik(g.nik);
+      if (nikErr) throw new LocalApiError(400, 'INVALID_GUESTS', nikErr);
+      if (seen.has(g.nik)) throw new LocalApiError(409, 'DUPLICATE_NIK', 'NIK tidak boleh dipakai dua kali dalam satu pesanan');
+      seen.add(g.nik);
+    }
+
+    db.idempotencyKeys = db.idempotencyKeys || [];
+    db.recentFingerprints = db.recentFingerprints || {};
+    const cleanKey = typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim() : null;
+    if (cleanKey && db.idempotencyKeys.includes(cleanKey)) {
+      throw new LocalApiError(409, 'DUPLICATE_ORDER', 'Pesanan ganda ditolak: transaksi sudah diproses sebelumnya.');
+    }
+    const fp = [wallet.toLowerCase(), dest.id, visitDate, slotTime, ...guests.map((g: any) => g.nik)].join('|');
+    if (db.recentFingerprints[fp] && Date.now() - db.recentFingerprints[fp] < 5000) {
+      throw new LocalApiError(409, 'DUPLICATE_ORDER', 'Permintaan ganda beruntun ditolak. Tunggu beberapa detik sebelum memesan lagi.');
+    }
+    for (const g of guests) {
+      const existing = db.passes.find(
+        (p) => p.holder_nik === g.nik && p.dest_id === dest.id && p.visit_date === visitDate && p.status !== 'redeemed'
+      );
+      if (existing) {
+        throw new LocalApiError(409, 'DUPLICATE_NIK', `Pesanan ditolak: NIK ini sudah memegang tiket aktif (#${existing.token_id}) untuk ${dest.shortName} pada ${visitDate}.`);
+      }
+    }
 
     const quota = db.quotas.find((q) => q.dest_id === dest.id && q.visit_date === visitDate);
     if (!quota || quota.remaining < guests.length) throw new LocalApiError(409, 'SOLD_OUT', 'Kuota untuk tanggal ini tidak mencukupi');
@@ -218,6 +256,11 @@ const routes: [string, RegExp, Handler][] = [
     }
     w[symbol] = Math.round((w[symbol] - tokenAmount) * 100) / 100;
     quota.remaining -= guests.length;
+    if (cleanKey) db.idempotencyKeys.push(cleanKey);
+    db.recentFingerprints[fp] = Date.now();
+
+    const validOnChainHash = typeof onChainTxHash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(onChainTxHash.trim()) ? onChainTxHash.trim() : undefined;
+    const isOnChain = Boolean(validOnChainHash);
 
     const orderId = 'TP-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + (1000 + Math.floor(Math.random() * 9000));
     let nextTokenId = Math.max(1042, ...db.passes.map((p) => p.token_id)) + 1;
@@ -228,19 +271,26 @@ const routes: [string, RegExp, Handler][] = [
       const tokenId = nextTokenId++;
       const { txHash, blockNumber } = appendLedgerTx(db, {
         from: wallet, method: 'mintPass', tokenId, destName: dest.name,
-        valueEth: `${formatToken(perPass, symbol)} (~Rp ${dest.basePrice.toLocaleString('id-ID')})`, gasFee: '0 (Paymaster Balai)', status: 'SUCCESS',
-        details: `Cetak Pass ERC-721 #${tokenId} untuk ${g.name} (${dest.shortName}), dibayar ${symbol} via transferFrom ke kontrak. Kuota terverifikasi on-chain.`
+        valueEth: `${formatToken(perPass, symbol)} (~Rp ${dest.basePrice.toLocaleString('id-ID')})`,
+        gasFee: isOnChain ? 'Dibayar Wallet (Polygon Amoy)' : '0 (Simulasi Paymaster)',
+        status: 'SUCCESS',
+        txHash: i === 0 ? validOnChainHash : undefined,
+        blockNumber: Number(onChainBlockNumber) || undefined,
+        isOnChain,
+        details: isOnChain
+          ? `Cetak Pass ERC-721 #${tokenId} untuk ${g.name} (${dest.shortName}), terkonfirmasi on-chain di Polygon Amoy.`
+          : `Cetak Pass #${tokenId} untuk ${g.name} (${dest.shortName}), dibayar ${symbol} (dicatat di buku besar simulasi lokal).`
       });
       db.passes.push({
         token_id: tokenId, dest_id: dest.id, visit_date: visitDate, slot_time: slotTime,
         slot_number: (dest.id === 'bromo' ? 'Pos Cemoro Lawang · Jalur ' : 'Pintu Masuk · Sesi ') + String.fromCharCode(65 + i) + ` NO.${10 + i}`,
         price_paid: dest.basePrice, status: 'active', minted_at: nowWib(), redeemed_at: null, tx_hash: txHash, block_number: blockNumber,
-        owner_wallet: wallet, holder_name: g.name, holder_nik: g.nik, transfer_count: 0, pay_symbol: symbol
+        owner_wallet: wallet, holder_name: g.name, holder_nik: g.nik, transfer_count: 0, pay_symbol: symbol, is_on_chain: isOnChain
       });
       tokenIds.push(tokenId);
       lastTx = txHash;
     });
-    return { orderId, tokenIds, txHash: lastTx, totalIdr, tokenAmount, paySymbol: symbol };
+    return { orderId, tokenIds, txHash: lastTx, totalIdr, tokenAmount, paySymbol: symbol, isOnChain };
   }],
 
   ['GET', /^\/passes\/(\d+)\/qr$/, (db, [id]) => {
@@ -252,18 +302,37 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/passes\/(\d+)\/transfer$/, (db, [id], body) => {
     const tokenId = Number(id);
     const { wallet = DEMO_WALLET, name, nik } = body ?? {};
-    const price = Number(body?.price) || 0;
+    const rawPriceInput = body?.price;
+    const parsedPrice = rawPriceInput === undefined || rawPriceInput === null || rawPriceInput === '' ? 0 : Number(rawPriceInput);
+    const cleanName = String(name ?? '').trim();
+    const cleanNik = String(nik ?? '').trim();
     const pass = getPass(db, tokenId);
     if (!pass) throw new LocalApiError(404, 'NOT_FOUND', 'Tiket tidak ditemukan');
-    if (pass.owner_wallet !== wallet) throw new LocalApiError(403, 'NOT_OWNER', 'Bukan pemilik tiket');
+    if (pass.owner_wallet.toLowerCase() !== String(wallet).toLowerCase()) throw new LocalApiError(403, 'NOT_OWNER', 'Bukan pemilik tiket');
     if (pass.status === 'redeemed') throw new LocalApiError(409, 'REDEEMED', 'Tiket sudah dipakai');
+    if (pass.transfer_count >= ANTI_CALO_RULES.maxTransfersPerTicket) {
+      throw new LocalApiError(409, 'TRANSFER_LIMIT', `Tiket hanya boleh dialihkan ${ANTI_CALO_RULES.maxTransfersPerTicket} kali`);
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      throw new LocalApiError(400, 'BAD_PRICE', 'Harga pengalihan tidak valid dan tidak boleh negatif.');
+    }
+    const price = Math.round(parsedPrice);
+    const maxPrice = Math.round(pass.price_paid * (1 + ANTI_CALO_RULES.maxResaleMarkupPercent / 100));
+    if (price > maxPrice) throw new LocalApiError(403, 'OVERPRICE', `DITOLAK: harga melebihi harga beli asli (Rp ${maxPrice.toLocaleString('id-ID')}).`);
+    if (cleanName.length < 3) throw new LocalApiError(400, 'BAD_NAME', 'Nama lengkap penerima wajib diisi');
+    const nikErr = validateNik(cleanNik);
+    if (nikErr) throw new LocalApiError(400, 'INVALID_NIK', nikErr);
+    if (cleanNik === pass.holder_nik) throw new LocalApiError(409, 'SAME_NIK', 'NIK penerima sama dengan pemegang saat ini');
+    if (db.passes.some((p) => p.token_id !== tokenId && p.holder_nik === cleanNik && p.dest_id === pass.dest_id && p.visit_date === pass.visit_date && p.status !== 'redeemed')) {
+      throw new LocalApiError(409, 'DUPLICATE_NIK', 'NIK penerima sudah memegang tiket aktif untuk destinasi & tanggal ini');
+    }
     appendLedgerTx(db, {
       from: wallet, method: 'transferName', tokenId, destName: findDestination(pass.dest_id).name, valueEth: formatToken(price, 'IDRX'),
-      gasFee: '0 (Paymaster Balai)', status: 'SUCCESS',
-      details: `Pengalihan nama resmi token #${tokenId} ke ${String(name).trim()} seharga Rp ${price.toLocaleString('id-ID')} (≤ harga beli asli, pengalihan ${pass.transfer_count + 1}/${ANTI_CALO_RULES.maxTransfersPerTicket}).`
+      gasFee: '0 (Simulasi Paymaster)', status: 'SUCCESS',
+      details: `Pengalihan nama resmi token #${tokenId} ke ${cleanName} seharga Rp ${price.toLocaleString('id-ID')} (≤ harga beli asli, pengalihan ${pass.transfer_count + 1}/${ANTI_CALO_RULES.maxTransfersPerTicket}).`
     });
-    pass.holder_name = String(name).trim();
-    pass.holder_nik = String(nik).trim();
+    pass.holder_name = cleanName;
+    pass.holder_nik = cleanNik;
     pass.transfer_count += 1;
     return { ok: true };
   }],

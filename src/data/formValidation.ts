@@ -49,29 +49,39 @@ export const validateCheckoutForm = (input: CheckoutInput): FormResult => {
   const guestErrors = checkOrderGuests(input.guests, input.existingPasses, input.destId, input.visitDate);
   const failed = guestErrors.filter(Boolean).length;
   if (failed) {
+    const nikErrorCount = input.guests.filter((g, idx) => {
+      const err = guestErrors[idx];
+      return Boolean(err && g.name.trim().length >= 3);
+    }).length;
+    const firstErr = guestErrors.find(Boolean) || 'Data identitas pengunjung tidak lolos validasi';
     return {
       ok: false,
       code: 'INVALID_GUESTS',
-      message: 'Data identitas pengunjung tidak lolos validasi',
+      message: failed === 1 ? firstErr : `${firstErr} (${failed} pengunjung perlu diperbaiki)`,
       guestErrors,
-      kind: 'nik',
-      count: failed
+      kind: nikErrorCount > 0 ? 'nik' : undefined,
+      count: nikErrorCount > 0 ? nikErrorCount : undefined
     };
   }
   if (!input.humanVerified || input.holdMs < ANTI_CALO_RULES.humanHoldMs) {
     return {
       ok: false,
       code: 'NOT_VERIFIED',
-      message: `Tahan tombol verifikasi manusia minimal ${ANTI_CALO_RULES.humanHoldMs / 1000} detik.`,
+      message: `Tahan tombol verifikasi manusia minimal ${(ANTI_CALO_RULES.humanHoldMs / 1000).toFixed(1)} detik.`,
       kind: 'bot',
       count: 1
     };
   }
-  if (input.formSeconds < ANTI_CALO_RULES.minFormSeconds) {
+  const elapsedMs = Math.max(0, Math.round(input.formSeconds * 1000));
+  const minMs = ANTI_CALO_RULES.minFormSeconds * 1000;
+  if (elapsedMs < minMs) {
+    // Pembulatan ke bawah 2 desimal (maks. 3.99) agar 3,99 dtk tidak pernah tampil membulat jadi 4.0 dtk
+    const maxBelowMin = ANTI_CALO_RULES.minFormSeconds - 0.01;
+    const flooredSec = Math.min(maxBelowMin, Math.floor(elapsedMs / 10) / 100).toFixed(2);
     return {
       ok: false,
       code: 'TOO_FAST',
-      message: `Form diisi terlalu cepat (${input.formSeconds.toFixed(1)} dtk), pola khas bot calo. Verifikasi ulang.`,
+      message: `Form diisi terlalu cepat (${flooredSec} dtk dari batas minimal ${ANTI_CALO_RULES.minFormSeconds.toFixed(2)} dtk), pola khas bot calo. Verifikasi ulang.`,
       kind: 'bot',
       count: 1
     };
@@ -104,6 +114,15 @@ export const validateTransferForm = (input: TransferInput): FormResult => {
       count: 1
     };
   }
+  if (!Number.isFinite(input.price) || input.price < 0) {
+    return {
+      ok: false,
+      code: 'BAD_PRICE',
+      message: 'Harga pengalihan tidak valid dan tidak boleh negatif.',
+      kind: 'overprice',
+      count: 1
+    };
+  }
   if (input.price > maxTransferPrice(pass)) {
     return {
       ok: false,
@@ -113,11 +132,18 @@ export const validateTransferForm = (input: TransferInput): FormResult => {
       count: 1
     };
   }
+  const cleanName = input.name.trim();
+  if (cleanName.length === 0) {
+    return { ok: false, code: 'BAD_NAME', message: 'Nama lengkap penerima sesuai KTP wajib diisi' };
+  }
+  if (cleanName.length < 3) {
+    return { ok: false, code: 'BAD_NAME', message: 'Nama lengkap penerima terlalu pendek (minimal 3 karakter)' };
+  }
   if (input.nik.trim() === pass.holderNik) {
-    return { ok: false, code: 'SAME_NIK', message: 'NIK penerima sama dengan pemegang tiket saat ini' };
+    return { ok: false, code: 'SAME_NIK', message: 'NIK penerima sama dengan pemegang tiket saat ini', kind: 'nik', count: 1 };
   }
   const others = input.allPasses.filter((p) => p.tokenId !== pass.tokenId);
-  const [guestError] = checkOrderGuests([{ name: input.name, nik: input.nik }], others, pass.destId, pass.visitDate);
+  const [guestError] = checkOrderGuests([{ name: cleanName, nik: input.nik }], others, pass.destId, pass.visitDate);
   if (guestError) return { ok: false, code: 'INVALID_GUESTS', message: guestError, kind: 'nik', count: 1 };
   return ok();
 };

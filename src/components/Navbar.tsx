@@ -4,7 +4,6 @@ import {
   ArrowRight, 
   ChevronDown, 
   Ticket, 
-  Compass, 
   Shield, 
   Volume2, 
   VolumeX, 
@@ -12,8 +11,6 @@ import {
   History,
   CheckCircle2,
   Database,
-  Wallet,
-  Sparkles,
   ShieldCheck
 } from 'lucide-react';
 import { sound } from '../utils/sound';
@@ -25,6 +22,7 @@ interface Props {
   userName: string;
   userAddress: string;
   walletAddress: string;
+  walletMode?: 'demo' | 'metamask';
   balanceMatic: number;
   network: string;
   onOpenWalletModal: () => void;
@@ -33,8 +31,6 @@ interface Props {
   onToggleSound: () => void;
   onResetData: () => void;
   onQuickBook: () => void;
-  showDemoBar?: boolean;
-  onToggleDemoBar?: () => void;
 }
 
 export const Navbar: React.FC<Props> = ({
@@ -43,6 +39,7 @@ export const Navbar: React.FC<Props> = ({
   passCount,
   userName,
   walletAddress,
+  walletMode = 'demo',
   balanceMatic,
   network,
   onOpenWalletModal,
@@ -50,9 +47,7 @@ export const Navbar: React.FC<Props> = ({
   soundMuted,
   onToggleSound,
   onResetData,
-  onQuickBook,
-  showDemoBar = true,
-  onToggleDemoBar
+  onQuickBook
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -72,15 +67,15 @@ export const Navbar: React.FC<Props> = ({
             <BrandLogo size={34} showText={true} />
           </button>
 
-          {/* Center: Navigation Links matching user reference */}
-          <nav className="hidden xl:flex items-center gap-5 2xl:gap-8 text-sm font-medium text-slate-700 whitespace-nowrap">
+          {/* Center: Buyer Navigation Links (separated from officer gate scanner) */}
+          <nav className="hidden xl:flex items-center gap-6 2xl:gap-8 text-sm font-medium text-slate-700 whitespace-nowrap">
             <button
               type="button"
               onClick={() => {
                 sound.tap();
                 setActiveTab('explore');
               }}
-              className={`relative py-2 transition-colors cursor-pointer ${
+              className={`relative py-2 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'explore'
                   ? 'text-slate-900 font-semibold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -96,25 +91,9 @@ export const Navbar: React.FC<Props> = ({
               type="button"
               onClick={() => {
                 sound.tap();
-                setActiveTab('explore');
-                setTimeout(() => {
-                  const mapEl = document.querySelector('section.relative.overflow-hidden.rounded-3xl.bg-white');
-                  if (mapEl) mapEl.scrollIntoView({ behavior: 'smooth' });
-                }, 100);
-              }}
-              className="py-2 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer hidden 2xl:flex items-center gap-1.5"
-            >
-              <Compass className="w-4 h-4 text-[#244436]" />
-              <span>Peta Nusantara</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                sound.tap();
                 setActiveTab('wallet');
               }}
-              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap ${
                 activeTab === 'wallet'
                   ? 'text-slate-900 font-semibold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -123,30 +102,11 @@ export const Navbar: React.FC<Props> = ({
               <Ticket className="w-4 h-4 text-[#244436]" />
               <span>Tiket Saya</span>
               {passCount > 0 && (
-                <span className="ml-1 rounded-full bg-[#D96549] text-white text-[10px] font-bold px-1.5 py-0.2">
+                <span className="ml-1 rounded-full bg-[#D96549] text-white text-[10px] font-bold px-1.5 py-0.2 tabular-nums">
                   {passCount}
                 </span>
               )}
               {activeTab === 'wallet' && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#D96549] rounded-full" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                sound.tap();
-                setActiveTab('gate');
-              }}
-              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'gate'
-                  ? 'text-slate-900 font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Shield className="w-4 h-4 text-[#244436]" />
-              <span>Loket Petugas</span>
-              {activeTab === 'gate' && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#D96549] rounded-full" />
               )}
             </button>
@@ -158,7 +118,7 @@ export const Navbar: React.FC<Props> = ({
                 sound.tap();
                 setActiveTab('shield');
               }}
-              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap ${
                 activeTab === 'shield'
                   ? 'text-slate-900 font-semibold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -171,52 +131,29 @@ export const Navbar: React.FC<Props> = ({
               )}
             </button>
 
-            {/* Blockchain Explorer & Smart Contract Tab */}
+            {/* Riwayat & Transparansi Tab (previously Buku Besar) */}
             <button
               type="button"
               onClick={() => {
                 sound.tap();
                 setActiveTab('blockchain');
               }}
-              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`relative py-2 transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap ${
                 activeTab === 'blockchain'
                   ? 'text-slate-900 font-semibold'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Database className="w-4 h-4 text-[#D96549]" />
-              <span>Buku Besar</span>
-              <span className="rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold px-1.5 py-0.2">
-                Web3
-              </span>
+              <span>Riwayat & Transparansi</span>
               {activeTab === 'blockchain' && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#D96549] rounded-full" />
               )}
             </button>
           </nav>
 
-          {/* Right: Mode Demo & Web3 Wallet & User Menu & Action Pill */}
+          {/* Right: Web3 Wallet & User Menu & Action Pill */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Quick Demo Mode Bar Toggle Button for presentation */}
-            {onToggleDemoBar && (
-              <button
-                type="button"
-                onClick={() => {
-                  sound.tap();
-                  onToggleDemoBar();
-                }}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-all cursor-pointer shadow-2xs border ${
-                  showDemoBar
-                    ? 'bg-[#16382B] text-emerald-300 border-[#16382B] hover:bg-[#1f4939]'
-                    : 'bg-white/80 hover:bg-white text-slate-700 border-slate-300/80 hover:border-slate-400'
-                }`}
-                title={showDemoBar ? 'Tutup pita panduan demo' : 'Buka panduan demo 4-langkah untuk presentasi tugas'}
-              >
-                <Sparkles className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="hidden sm:inline">Panduan Demo</span>
-                <span className="sm:hidden">Demo</span>
-              </button>
-            )}
 
             {/* Web3 Wallet Pill */}
             <button
@@ -226,12 +163,12 @@ export const Navbar: React.FC<Props> = ({
                 onOpenWalletModal();
               }}
               className="flex items-center gap-2 rounded-full border border-[#244436]/20 bg-emerald-50/80 hover:bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-[#1B382B] transition-colors cursor-pointer shadow-2xs"
-              title="Buka status Dompet Web3 & Saldo Gas"
+              title={walletMode === 'metamask' ? 'MetaMask Terhubung (Polygon Amoy)' : 'Dompet Demo Simulasi · Klik untuk hubungkan MetaMask'}
             >
-              <span className="h-2 w-2 rounded-full bg-emerald-600 animate-pulse" />
+              <span className={`h-2 w-2 rounded-full ${walletMode === 'metamask' ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'}`} />
               <span className="font-mono text-xs whitespace-nowrap">{walletAddress.slice(0, 5)}...{walletAddress.slice(-4)}</span>
               <span className="hidden xl:inline text-[11px] font-bold text-emerald-800">
-                {balanceMatic.toFixed(2)} POL
+                {walletMode === 'metamask' ? `${balanceMatic.toFixed(3)} POL` : 'Simulasi'}
               </span>
             </button>
 
@@ -311,6 +248,32 @@ export const Navbar: React.FC<Props> = ({
                       <span>Reset Data Uji</span>
                     </button>
                   </div>
+
+                  {/* Area Khusus Petugas (terpisah dari navigasi pembeli) */}
+                  <div className="mt-1 pt-2 border-t border-slate-100 p-1">
+                    <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                      Area Khusus Petugas
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.tap();
+                        setMenuOpen(false);
+                        setActiveTab('gate');
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 p-2 rounded-lg cursor-pointer text-left transition-colors ${
+                        activeTab === 'gate'
+                          ? 'bg-[#1B382B] text-white font-semibold'
+                          : 'bg-amber-50/70 hover:bg-amber-100/70 text-[#1B382B] font-semibold'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Shield className="h-4 w-4 shrink-0" />
+                        <span>Loket Petugas Gerbang</span>
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -330,14 +293,13 @@ export const Navbar: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Compact tab row for tablet & mobile */}
+        {/* Compact buyer tab row for tablet & mobile */}
         <div className="xl:hidden -mx-4 px-4 pb-3 flex gap-2 overflow-x-auto text-xs font-semibold">
           {([
             ['explore', 'Explore'],
             ['wallet', `Tiket Saya${passCount ? ` (${passCount})` : ''}`],
             ['shield', 'Anti-Calo'],
-            ['gate', 'Loket Petugas'],
-            ['blockchain', 'Buku Besar']
+            ['blockchain', 'Riwayat & Transparansi']
           ] as const).map(([tab, label]) => (
             <button
               key={tab}
@@ -356,6 +318,25 @@ export const Navbar: React.FC<Props> = ({
             </button>
           ))}
         </div>
+        {/* Explicit Role Indicator when Officer Mode is active */}
+        {activeTab === 'gate' && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-950">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <Shield className="h-3.5 w-3.5 text-[#1B382B]" />
+              <span>Sedang berada di Mode Khusus Petugas Gerbang (terpisah dari menu wisatawan)</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                setActiveTab('explore');
+              }}
+              className="font-bold text-[#1B382B] hover:underline cursor-pointer"
+            >
+              Keluar ke Mode Pembeli →
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

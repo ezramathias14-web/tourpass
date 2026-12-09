@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { SmartPass, Destination } from '../data/destinations';
 import { ANTI_CALO_RULES, maskNik, formatTicketCode } from '../data/antiCalo';
 import { validateTransferForm, maxTransferPrice } from '../data/formValidation';
@@ -34,13 +34,14 @@ export const ResaleModal: React.FC<Props> = ({
   const [error, setError] = useState<string | null>(null);
   const [priceBlocked, setPriceBlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlightRef = useRef(false);
 
   const price = Number(priceInput) || 0;
   const overCap = price > maxPrice;
 
-  /** Validasi form pengalihan di frontend; server hanya menyimpan hasil yang lolos. */
+  /** Validasi form pengalihan di frontend; server juga menegakkan aturan penuh. */
   const handleSubmit = async () => {
-    if (submitting) return;
+    if (submitInFlightRef.current || submitting) return;
     const result = validateTransferForm({ pass, allPasses, name: newName, nik: newNik, price });
     if (!result.ok) {
       sound.error();
@@ -54,14 +55,20 @@ export const ResaleModal: React.FC<Props> = ({
       }
       return;
     }
+    submitInFlightRef.current = true;
     setSubmitting(true);
     try {
       await onConfirmTransfer(pass, { name: newName.trim(), nik: newNik.trim() }, price);
       sound.mint();
     } catch (err) {
       sound.error();
-      setError(err instanceof Error ? err.message : 'Pengalihan gagal');
+      if (err instanceof Error && err.message) {
+        setError(err.message);
+      } else {
+        setError('Tidak dapat terhubung ke server TourPass. Coba lagi saat koneksi aktif.');
+      }
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };

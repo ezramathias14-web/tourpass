@@ -83,6 +83,7 @@ const PROVINCE_CODES = new Set([
 /** Validasi struktur NIK: 16 digit, kode provinsi sah, tanggal lahir masuk akal (perempuan +40). */
 export const validateNik = (nik: string): string | null => {
   const clean = nik.trim();
+  if (!clean) return 'NIK KTP wajib diisi (16 digit angka)';
   if (!/^\d{16}$/.test(clean)) return 'NIK harus 16 digit angka';
   if (!PROVINCE_CODES.has(Number(clean.slice(0, 2)))) return 'Kode provinsi NIK tidak dikenal';
   let day = Number(clean.slice(6, 8));
@@ -112,7 +113,9 @@ export const checkOrderGuests = (
   visitDate: string
 ): (string | null)[] =>
   guests.map((g, idx) => {
-    if (g.name.trim().length < 3) return 'Nama lengkap sesuai KTP wajib diisi';
+    const cleanName = g.name.trim();
+    if (cleanName.length === 0) return 'Nama lengkap sesuai KTP wajib diisi';
+    if (cleanName.length < 3) return 'Nama lengkap sesuai KTP terlalu pendek (minimal 3 karakter)';
     const nikError = validateNik(g.nik);
     if (nikError) return nikError;
     const nik = g.nik.trim();

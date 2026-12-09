@@ -16,7 +16,6 @@ import { BrandLogo } from './components/BrandLogo';
 import { BlockchainExplorer } from './components/BlockchainExplorer';
 import { WalletModal } from './components/WalletModal';
 import { TxDetailsModal } from './components/TxDetailsModal';
-import { DemoPresentationBar } from './components/DemoPresentationBar';
 import { AntiCaloCenter } from './components/AntiCaloCenter';
 import {
   ANTI_CALO_RULES,
@@ -27,7 +26,16 @@ import {
 import { BlockchainBlock, BlockchainTransaction } from './data/blockchain';
 import { sound } from './utils/sound';
 import { INITIAL_STABLE_BALANCES, StableBalances } from './data/stablecoins';
-import { api, API_MODE, AppState } from './api/client';
+import { DEMO_WALLET } from './data/demo';
+import { api, API_MODE, AppState, clearWalletAuthSession, hasWalletAuthSession } from './api/client';
+import {
+  POLYGON_AMOY,
+  Web3ActionError,
+  connectInjectedWallet,
+  fetchNativePolBalance,
+  getInjectedProvider,
+  signAuthChallengeWithWallet
+} from './utils/web3';
 import {
   ShieldCheck,
   Leaf,
@@ -39,6 +47,8 @@ import {
   IdCard,
   Ban,
   ArrowRight,
+  ArrowLeft,
+  Shield,
   AlertTriangle
 } from 'lucide-react';
 
@@ -56,12 +66,11 @@ export default function App() {
   // Sound toggle
   const [soundMuted, setSoundMuted] = useState(false);
 
-  // Quick Demo Presentation Bar State
-  const [showDemoBar, setShowDemoBar] = useState(true);
-
-  // Web3 Wallet State (Tugas Blockchain)
+  // Web3 Wallet State (Demo Simulasi atau MetaMask Polygon Amoy)
   const [walletModalOpen, setWalletModalOpen] = useState(false);
-  const [walletAddress] = useState('0x71C8341E343A125f448cDcf8198f8286a88fa48F');
+  const [walletAddress, setWalletAddress] = useState(DEMO_WALLET);
+  const [walletMode, setWalletMode] = useState<'demo' | 'metamask'>('demo');
+  const [walletChainHex, setWalletChainHex] = useState<string>(POLYGON_AMOY.chainHex);
   const [balanceMatic, setBalanceMatic] = useState(0);
   const [stableBalances, setStableBalances] = useState<StableBalances>(INITIAL_STABLE_BALANCES);
   const [network, setNetwork] = useState('Polygon Amoy');
@@ -97,6 +106,9 @@ export default function App() {
   /** Muat ulang semua data dari server; dipanggil setelah setiap aksi yang mengubah data. */
   const refresh = useCallback(async () => {
     try {
+      if (walletMode === 'demo' && !hasWalletAuthSession(walletAddress)) {
+        await api.getDemoSession(walletAddress).catch(() => undefined);
+      }
       const s = await api.getState(walletAddress);
       setPasses(s.passes);
       setQuotas(s.quotas);
@@ -105,18 +117,89 @@ export default function App() {
       setAntiCaloStats(s.stats);
       setScalperReports(s.reports);
       setStableBalances(s.wallet.balances);
-      setBalanceMatic(s.wallet.matic);
+      if (walletMode === 'metamask') {
+        const pol = await fetchNativePolBalance(walletAddress);
+        setBalanceMatic(pol);
+      } else {
+        setBalanceMatic(s.wallet.matic);
+      }
       setLoadError(null);
     } catch {
       setLoadError(API_MODE === 'local' ? 'Data demo di browser tidak dapat dimuat. Coba muat ulang halaman.' : 'Tidak dapat terhubung ke server TourPass. Pastikan server berjalan (npm run dev).');
     } finally {
       setLoading(false);
     }
-  }, [walletAddress]);
+  }, [walletAddress, walletMode]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (walletMode !== 'metamask') return;
+    const provider = getInjectedProvider();
+    if (!provider?.on || !provider?.removeListener) return;
+
+    const handleAccounts = (accounts: unknown) => {
+      const list = Array.isArray(accounts) ? (accounts as string[]) : [];
+      if (!list[0] || list[0].toLowerCase() !== walletAddress.toLowerCase()) {
+        clearWalletAuthSession();
+        setWalletMode('demo');
+        setWalletAddress(DEMO_WALLET);
+        showToast(
+          list[0]
+            ? 'Akun MetaMask berubah. Silakan hubungkan & tanda tangani ulang untuk verifikasi akun baru.'
+            : 'Koneksi MetaMask terputus. Kembali ke Dompet Demo (Simulasi).'
+        );
+      }
+    };
+    const handleChain = (chainId: unknown) => {
+      if (typeof chainId === 'string') setWalletChainHex(chainId);
+    };
+
+    provider.on('accountsChanged', handleAccounts);
+    provider.on('chainChanged', handleChain);
+    return () => {
+      provider.removeListener?.('accountsChanged', handleAccounts);
+      provider.removeListener?.('chainChanged', handleChain);
+    };
+  }, [walletMode, walletAddress]);
+
+  const handleConnectMetaMask = async (): Promise<string | null> => {
+    try {
+      const res = await connectInjectedWallet();
+      const challenge = await api.getWalletChallenge(res.address);
+      const signature = await signAuthChallengeWithWallet(res.address, challenge.message);
+      const verified = await api.verifyWalletSignature({
+        address: res.address,
+        nonce: challenge.nonce,
+        signature
+      });
+      setWalletMode('metamask');
+      setWalletAddress(verified.address);
+      setWalletChainHex(res.chainIdHex);
+      setBalanceMatic(res.polBalance);
+      setNetwork('Polygon Amoy');
+      sound.success();
+      showToast(`MetaMask terverifikasi: ${verified.address.slice(0, 6)}...${verified.address.slice(-4)} (Polygon Amoy)`);
+      return null;
+    } catch (err) {
+      sound.error();
+      if (err instanceof Web3ActionError) return err.message;
+      if (err instanceof Error) return err.message;
+      return 'Gagal memverifikasi kepemilikan dompet MetaMask.';
+    }
+  };
+
+  const handleUseDemoWallet = async () => {
+    sound.tap();
+    clearWalletAuthSession();
+    setWalletMode('demo');
+    setWalletAddress(DEMO_WALLET);
+    setWalletChainHex(POLYGON_AMOY.chainHex);
+    await api.getDemoSession(DEMO_WALLET).catch(() => undefined);
+    showToast('Beralih ke Dompet Demo (Simulasi Lokal).');
+  };
 
   // Available Dates for booking
   const availableDates = [
@@ -250,44 +333,8 @@ export default function App() {
 
   return (
     <div className="app-shell bg-[#F8F6F0] min-h-screen flex flex-col font-sans text-slate-800">
-      {/* Unified Sticky Header combining Presentation Bar & Navbar without sticky clash */}
+      {/* Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-50 transition-all">
-        {showDemoBar && (
-          <DemoPresentationBar
-            activeTab={activeTab}
-            isBookingOpen={Boolean(checkoutDest)}
-            onNavigateTab={(tab) => {
-              sound.tap();
-              setCheckoutDest(null);
-              setDetailDest(null);
-              setOrdersModalOpen(false);
-              setWalletModalOpen(false);
-              setGateModalPass(null);
-              setResalePass(null);
-              setSelectedTx(null);
-              setActiveTab(tab);
-            }}
-            onTriggerBookingDemo={() => {
-              sound.mint();
-              setDetailDest(null);
-              setOrdersModalOpen(false);
-              setWalletModalOpen(false);
-              setGateModalPass(null);
-              setResalePass(null);
-              setSelectedTx(null);
-              setActiveTab('explore');
-              handleInstantBook(DESTINATIONS[0]);
-            }}
-            onResetData={handleResetData}
-            passCount={passes.filter((p) => p.status !== 'redeemed').length}
-            onCloseBar={() => setShowDemoBar(false)}
-            passes={passes}
-            walletAddress={walletAddress}
-            onDataChanged={refresh}
-          />
-        )}
-
-        {/* Top Navigation Bar matching reference */}
         <Navbar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -295,6 +342,7 @@ export default function App() {
           userName={user.name}
           userAddress={user.phone}
           walletAddress={walletAddress}
+          walletMode={walletMode}
           balanceMatic={balanceMatic}
           network={network}
           onOpenWalletModal={() => setWalletModalOpen(true)}
@@ -303,8 +351,6 @@ export default function App() {
           onToggleSound={handleToggleSound}
           onResetData={handleResetData}
           onQuickBook={() => handleInstantBook(DESTINATIONS[0])}
-          showDemoBar={showDemoBar}
-          onToggleDemoBar={() => setShowDemoBar(!showDemoBar)}
         />
       </header>
 
@@ -347,7 +393,7 @@ export default function App() {
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
               onViewSpotlightDestination={(destId) => {
-                const found = DESTINATIONS.find((d) => d.id === destId);
+                const found = destinations.find((d) => d.id === destId);
                 if (found) setDetailDest(found);
               }}
             />
@@ -397,6 +443,7 @@ export default function App() {
 
             {/* Interactive Archipelago Geographic Map with Real Photos & Google Maps */}
             <ArchipelagoMap
+              destinations={destinations}
               onSelectDestination={(d) => setDetailDest(d)}
               onBookDestination={handleInstantBook}
             />
@@ -614,18 +661,35 @@ export default function App() {
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="py-4"
           >
-            <div className="mb-6">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1B382B]">
-                Simulator Pos Pemindai Petugas Gerbang
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                Uji coba alur verifikasi tiket pengunjung oleh petugas ranger pos retribusi resmi.
-              </p>
+            <div className="mb-6 rounded-3xl border border-amber-200/80 bg-amber-50/70 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1B382B] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white mb-2">
+                  <Shield className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Area Khusus Petugas Gerbang</span>
+                </span>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1B382B]">
+                  Loket Pemindai Petugas Gerbang
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                  Mode terpisah khusus petugas ranger pos retribusi resmi untuk memverifikasi QR dinamis & mencocokkan KTP pengunjung.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.tap();
+                  setActiveTab('explore');
+                }}
+                className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-[#1B382B]/25 bg-white hover:bg-stone-50 px-4 py-2.5 text-xs font-bold text-[#1B382B] transition-colors cursor-pointer shadow-2xs"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Halaman Pembeli</span>
+              </button>
             </div>
 
             <GatekeeperScanner
               passes={passes}
-              destinations={DESTINATIONS}
+              destinations={destinations}
               onScanned={refresh}
             />
           </motion.div>
@@ -685,6 +749,7 @@ export default function App() {
 
       {/* Modals */}
       <DestinationDetailModal
+        key={detailDest?.id ?? 'none'}
         destination={detailDest}
         availableDates={availableDates}
         onClose={() => setDetailDest(null)}
@@ -711,6 +776,7 @@ export default function App() {
         userEmail={user.email}
         existingPasses={passes}
         walletAddress={walletAddress}
+        walletMode={walletMode}
         stableBalances={stableBalances}
         onTopUp={handleRequestFaucet}
         onClose={() => setCheckoutDest(null)}
@@ -752,11 +818,15 @@ export default function App() {
         isOpen={walletModalOpen}
         onClose={() => setWalletModalOpen(false)}
         walletAddress={walletAddress}
+        walletMode={walletMode}
+        walletChainHex={walletChainHex}
         balanceMatic={balanceMatic}
         stableBalances={stableBalances}
         network={network}
         onSwitchNetwork={(net) => setNetwork(net)}
         onRequestFaucet={handleRequestFaucet}
+        onConnectMetaMask={handleConnectMetaMask}
+        onUseDemoWallet={handleUseDemoWallet}
         passCount={passes.filter((p) => p.status !== 'redeemed').length}
       />
 
@@ -780,6 +850,18 @@ export default function App() {
             <span>Balai Besar TNBTS</span>
             <span>Balai TN Komodo</span>
             <span>BLUD Raja Ampat</span>
+            <button
+              type="button"
+              onClick={() => {
+                sound.tap();
+                setActiveTab('gate');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 font-semibold text-[#1B382B] hover:text-[#C25336] transition-colors cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Akses Khusus Petugas (Loket Gerbang)</span>
+            </button>
           </div>
         </div>
       </footer>

@@ -15,6 +15,7 @@ import { QR } from '../utils/qr';
 import { X, Check, Copy, AlertCircle, ArrowRight, Clock, Ticket, ShieldCheck, Fingerprint, Bot, Wallet, Loader2 } from 'lucide-react';
 import { sound } from '../utils/sound';
 import { api, ApiError } from '../api/client';
+import { POLYGON_AMOY, Web3ActionError, authorizeCheckoutWithWallet } from '../utils/web3';
 
 interface Props {
   destination: Destination | null;
@@ -25,6 +26,7 @@ interface Props {
   userEmail: string;
   existingPasses: SmartPass[];
   walletAddress: string;
+  walletMode?: 'demo' | 'metamask';
   stableBalances: StableBalances;
   onTopUp: () => void;
   onClose: () => void;
@@ -41,6 +43,7 @@ export const CheckoutModal: React.FC<Props> = ({
   userEmail,
   existingPasses,
   walletAddress,
+  walletMode = 'demo',
   stableBalances,
   onTopUp,
   onClose,
@@ -77,6 +80,18 @@ export const CheckoutModal: React.FC<Props> = ({
   // Pembayaran stablecoin = 2 transaksi: approve() token lalu mintPass() yang menarik token
   const [payPhase, setPayPhase] = useState<'idle' | 'approving' | 'minting'>('idle');
   const [payError, setPayError] = useState<string | null>(null);
+  const [payErrorCode, setPayErrorCode] = useState<string | null>(null);
+  const [retryingConnection, setRetryingConnection] = useState(false);
+  const [isOnChainResult, setIsOnChainResult] = useState(false);
+
+  // Kunci sinkron untuk mencegah klik beruntun / skrip ganda (T-10)
+  const payInFlightRef = useRef(false);
+  const orderCompletedRef = useRef(false);
+  const idempotencyKeyRef = useRef(
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   // Anti-calo: validasi identitas & verifikasi manusia
   const [guestErrors, setGuestErrors] = useState<(string | null)[]>([]);
@@ -151,7 +166,9 @@ export const CheckoutModal: React.FC<Props> = ({
     if (!identityComplete) {
       sound.warning();
       setGuestErrors(liveGuestErrors);
-      setBotWarning('Lengkapi nama & NIK KTP yang valid untuk semua pengunjung sebelum verifikasi.');
+      const firstIdx = liveGuestErrors.findIndex(Boolean);
+      const firstMsg = firstIdx >= 0 ? `Pengunjung #${firstIdx + 1}: ${liveGuestErrors[firstIdx]}` : 'Lengkapi nama & NIK KTP yang valid untuk semua pengunjung sebelum verifikasi.';
+      setBotWarning(firstMsg);
       return;
     }
     const startedAt = Date.now();
@@ -217,36 +234,101 @@ export const CheckoutModal: React.FC<Props> = ({
   };
 
   const handlePayStablecoin = async () => {
+    if (payInFlightRef.current || orderCompletedRef.current || payPhase !== 'idle') return;
     if (insufficient) {
       sound.error();
+      setPayErrorCode('INSUFFICIENT_BALANCE');
       setPayError(`Saldo ${payCoin} tidak cukup. Butuh ${formatToken(tokenAmount, payCoin)}, saldo ${formatToken(coinBalance, payCoin)}.`);
       return;
     }
+
+    payInFlightRef.current = true;
     setPayError(null);
+    setPayErrorCode(null);
     sound.tap();
     setPayPhase('approving');
-    await new Promise((r) => setTimeout(r, 700)); // jeda visual tanda tangan approve()
-    setPayPhase('minting');
+
     try {
+      let onChainTxHash: string | undefined;
+      let onChainBlockNumber: number | undefined;
+
+      if (walletMode === 'metamask') {
+        const auth = await authorizeCheckoutWithWallet({
+          account: walletAddress,
+          destId: destination.id,
+          destName: destination.shortName,
+          visitDate,
+          ticketCount,
+          payCoin,
+          tokenAmountText: formatToken(tokenAmount, payCoin),
+          totalIdr: totalAmount
+        });
+        if (auth.isOnChain && auth.txHash) {
+          onChainTxHash = auth.txHash;
+          onChainBlockNumber = auth.blockNumber;
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 450)); // jeda visual simulasi approve()
+      }
+
+      setPayPhase('minting');
       const result = await api.createOrder({
         wallet: walletAddress,
         destId: destination.id,
         visitDate,
         slotTime,
         paySymbol: payCoin,
-        guests
+        guests,
+        idempotencyKey: idempotencyKeyRef.current,
+        onChainTxHash,
+        onChainBlockNumber
       });
+      orderCompletedRef.current = true;
       setOrderId(result.orderId);
       setTxHashResult(result.txHash);
+      setIsOnChainResult(Boolean(result.isOnChain));
       setMintedTokenIds(result.tokenIds);
       setStep(4);
       sound.success();
     } catch (err) {
       sound.error();
-      setPayError(err instanceof ApiError ? err.message : 'Tidak dapat terhubung ke server.');
+      if (err instanceof Web3ActionError) {
+        setPayErrorCode(err.code);
+        setPayError(err.message);
+      } else if (err instanceof ApiError) {
+        const isNetwork = err.code === 'SERVER_UNREACHABLE' || err.status === 0 || err.status >= 502;
+        setPayErrorCode(isNetwork ? 'SERVER_UNREACHABLE' : err.code);
+        setPayError(
+          isNetwork
+            ? 'Tidak dapat terhubung ke server TourPass. Pastikan server backend berjalan lalu klik Cek Koneksi.'
+            : err.message
+        );
+      } else {
+        setPayErrorCode('SERVER_UNREACHABLE');
+        setPayError('Tidak dapat terhubung ke server TourPass. Pastikan server backend berjalan lalu klik Cek Koneksi.');
+      }
     } finally {
+      payInFlightRef.current = false;
       setPayPhase('idle');
       onDataChanged();
+    }
+  };
+
+  const handleCheckServerConnection = async () => {
+    sound.tap();
+    setRetryingConnection(true);
+    try {
+      await api.checkHealth();
+      setPayError(null);
+      setPayErrorCode(null);
+      onDataChanged();
+      sound.success();
+    } catch {
+      sound.error();
+      setPayErrorCode('SERVER_UNREACHABLE');
+      setPayError('Server backend masih belum merespons. Pastikan layanan aktif (npm run dev) lalu coba lagi.');
+    } finally {
+      setRetryingConnection(false);
     }
   };
 
@@ -372,7 +454,11 @@ export const CheckoutModal: React.FC<Props> = ({
                           resetVerification();
                           setGuestErrors((prev) => prev.map((err, i) => (i === idx ? null : err)));
                         }}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-700"
+                        className={`rounded-lg border bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none ${
+                          guestErrors[idx] && /nama/i.test(guestErrors[idx]!)
+                            ? 'border-rose-400 focus:border-rose-600'
+                            : 'border-slate-200 focus:border-emerald-700'
+                        }`}
                       />
                       <input
                         type="text"
@@ -386,7 +472,11 @@ export const CheckoutModal: React.FC<Props> = ({
                           setGuestErrors((prev) => prev.map((err, i) => (i === idx ? null : err)));
                         }}
                         inputMode="numeric"
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-emerald-700"
+                        className={`rounded-lg border bg-white px-2.5 py-1.5 text-xs text-slate-900 font-mono focus:outline-none ${
+                          guestErrors[idx] && !/nama/i.test(guestErrors[idx]!)
+                            ? 'border-rose-400 focus:border-rose-600'
+                            : 'border-slate-200 focus:border-emerald-700'
+                        }`}
                       />
                     </div>
                     {guestErrors[idx] && (
@@ -481,7 +571,7 @@ export const CheckoutModal: React.FC<Props> = ({
                 return (
                   <label
                     key={c.symbol}
-                    onClick={() => { sound.tap(); setPayCoin(c.symbol); setPayError(null); }}
+                    onClick={() => { sound.tap(); setPayCoin(c.symbol); setPayError(null); setPayErrorCode(null); }}
                     className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border cursor-pointer transition-all ${
                       selected
                         ? 'border-[#244436] bg-emerald-50/50 shadow-xs ring-1 ring-[#244436]'
@@ -586,10 +676,10 @@ export const CheckoutModal: React.FC<Props> = ({
 
             {/* Option A: connected wallet */}
             <div className="rounded-2xl border border-[#244436]/30 bg-white p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-[#1B382B]">
                   <Wallet className="h-4 w-4" />
-                  Dompet terhubung
+                  {walletMode === 'metamask' ? 'MetaMask Terhubung (Polygon Amoy)' : 'Dompet Demo (Simulasi Lokal)'}
                 </span>
                 <span className="font-mono text-[11px] text-slate-500">
                   Saldo: <strong className={insufficient ? 'text-rose-600' : 'text-slate-900'}>{formatToken(coinBalance, payCoin)}</strong>
@@ -598,12 +688,12 @@ export const CheckoutModal: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className={`rounded-xl border p-2.5 ${payPhase === 'minting' || step > 3 ? 'border-emerald-300 bg-emerald-50' : payPhase === 'approving' ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-                  <span className="font-bold block text-slate-900">1. approve()</span>
-                  <span className="text-slate-500">Izinkan kontrak menarik {formatToken(tokenAmount, payCoin)}</span>
+                  <span className="font-bold block text-slate-900">1. {walletMode === 'metamask' ? 'Otorisasi Wallet' : 'approve()'}</span>
+                  <span className="text-slate-500">Izinkan penarikan {formatToken(tokenAmount, payCoin)}</span>
                 </div>
                 <div className={`rounded-xl border p-2.5 ${payPhase === 'minting' ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
                   <span className="font-bold block text-slate-900">2. mintPass()</span>
-                  <span className="text-slate-500">Token ditarik & {ticketCount} tiket NFT dicetak</span>
+                  <span className="text-slate-500">Token ditarik & {ticketCount} tiket dicetak</span>
                 </div>
               </div>
 
@@ -613,13 +703,25 @@ export const CheckoutModal: React.FC<Props> = ({
                     <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                     <span>{payError}</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => { sound.tap(); onTopUp(); setPayError(null); }}
-                    className="shrink-0 rounded-lg bg-white border border-rose-300 px-2 py-1 font-bold text-rose-800 hover:bg-rose-100 cursor-pointer"
-                  >
-                    Isi saldo uji
-                  </button>
+                  {payErrorCode === 'INSUFFICIENT_BALANCE' && (
+                    <button
+                      type="button"
+                      onClick={() => { sound.tap(); onTopUp(); setPayError(null); setPayErrorCode(null); }}
+                      className="shrink-0 rounded-lg bg-white border border-rose-300 px-2 py-1 font-bold text-rose-800 hover:bg-rose-100 cursor-pointer"
+                    >
+                      Isi saldo uji
+                    </button>
+                  )}
+                  {payErrorCode === 'SERVER_UNREACHABLE' && (
+                    <button
+                      type="button"
+                      onClick={handleCheckServerConnection}
+                      disabled={retryingConnection}
+                      className="shrink-0 rounded-lg bg-white border border-rose-300 px-2.5 py-1 font-bold text-rose-800 hover:bg-rose-100 cursor-pointer disabled:opacity-60"
+                    >
+                      {retryingConnection ? 'Memeriksa…' : 'Cek Koneksi'}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -632,9 +734,13 @@ export const CheckoutModal: React.FC<Props> = ({
                 {payPhase !== 'idle' && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>
                   {payPhase === 'approving'
-                    ? `Menunggu approve ${payCoin}…`
+                    ? walletMode === 'metamask'
+                      ? 'Menunggu konfirmasi di MetaMask…'
+                      : `Menunggu approve ${payCoin}…`
                     : payPhase === 'minting'
                     ? 'Menarik token & mencetak tiket…'
+                    : walletMode === 'metamask'
+                    ? `Bayar ${formatToken(tokenAmount, payCoin)} via MetaMask`
                     : `Bayar ${formatToken(tokenAmount, payCoin)} (Simulasi)`}
                 </span>
               </button>
@@ -675,28 +781,36 @@ export const CheckoutModal: React.FC<Props> = ({
 
             <div>
               <h4 className="font-display text-2xl font-bold text-[#1B382B]">
-                Pembayaran & Minting Berhasil!
+                Pembayaran & Penerbitan Tiket Berhasil!
               </h4>
               <p className="mt-1 text-xs text-slate-600 max-w-sm mx-auto">
-                {ticketCount} tiket masuk NFT ERC-721 terikat NIK dibayar dengan {payCoin} dan dicetak ke buku besar Polygon Amoy dengan kuota resmi dari {destination.parkAuthority}.
+                {isOnChainResult
+                  ? `${ticketCount} tiket masuk ERC-721 terikat NIK telah dikonfirmasi on-chain di Polygon Amoy dengan kuota resmi ${destination.parkAuthority}.`
+                  : `${ticketCount} tiket masuk terikat NIK dibayar dengan ${payCoin} dan dicatat di buku besar simulasi lokal (smart contract testnet belum di-deploy).`}
               </p>
             </div>
 
-            {/* On-Chain Receipt Box */}
+            {/* Receipt Box */}
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left text-xs space-y-2">
               <div className="flex justify-between text-slate-600">
                 <span>Nomor Pesanan</span>
                 <span className="font-mono text-slate-900 font-bold">{orderId}</span>
               </div>
               <div className="flex justify-between text-slate-600">
-                <span>Transaksi On-Chain</span>
+                <span>Status Pencatatan</span>
+                <span className={`font-bold ${isOnChainResult ? 'text-emerald-700' : 'text-amber-700'}`}>
+                  {isOnChainResult ? 'On-Chain (Polygon Amoy)' : 'Simulasi Lokal (Off-Chain)'}
+                </span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>{isOnChainResult ? 'Transaksi On-Chain' : 'Hash Referensi (Simulasi)'}</span>
                 <span className="font-mono text-emerald-800 font-bold">
-                  {txHashResult ? `${txHashResult.slice(0, 10)}...${txHashResult.slice(-6)}` : '0x4f82...8c21'}
+                  {txHashResult ? `${txHashResult.slice(0, 10)}...${txHashResult.slice(-6)}` : '—'}
                 </span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Standar Token</span>
-                <span className="font-mono text-purple-700 font-bold">ERC-721 (Polygon Amoy)</span>
+                <span className="font-mono text-purple-700 font-bold">ERC-721 (Rancangan Amoy)</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Destinasi</span>
@@ -716,6 +830,18 @@ export const CheckoutModal: React.FC<Props> = ({
               </div>
             </div>
 
+            {isOnChainResult && txHashResult && (
+              <a
+                href={`${POLYGON_AMOY.explorerBaseUrl}/tx/${txHashResult}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-800 hover:underline"
+              >
+                <span>Verifikasi transaksi di PolygonScan Amoy</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -724,7 +850,7 @@ export const CheckoutModal: React.FC<Props> = ({
               }}
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#244436] hover:bg-[#1A3328] py-3 text-xs font-bold text-white shadow-md cursor-pointer"
             >
-              <span>Buka Tiket Saya (NFT Wallet)</span>
+              <span>Buka Tiket Saya</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>

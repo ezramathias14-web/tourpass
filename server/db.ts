@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { DESTINATIONS } from '../src/data/destinations';
-import { INITIAL_BLOCKS, INITIAL_TRANSACTIONS, SMART_CONTRACT } from '../src/data/blockchain';
+import { INITIAL_BLOCKS, INITIAL_TRANSACTIONS, SMART_CONTRACT, TransactionStatus, normalizeTransactionStatus } from '../src/data/blockchain';
 import { INITIAL_ANTI_CALO_STATS, INITIAL_REPORTS } from '../src/data/antiCalo';
 import { INITIAL_STABLE_BALANCES } from '../src/data/stablecoins';
 
@@ -14,7 +14,7 @@ const DB_PATH = process.env.TOURPASS_DB || path.resolve(process.cwd(), 'data', '
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 export const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 db.exec('DROP TABLE IF EXISTS challenges;'); // sisa versi lama: verifikasi kini di frontend
 
 db.exec(`
@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS orders (
   pay_amount REAL NOT NULL,
   tx_hash TEXT NOT NULL,
   ip TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  idempotency_key TEXT
 );
 CREATE TABLE IF NOT EXISTS passes (
   token_id INTEGER PRIMARY KEY,
@@ -62,7 +63,8 @@ CREATE TABLE IF NOT EXISTS passes (
   holder_nik TEXT NOT NULL,
   nik_hash TEXT NOT NULL,
   transfer_count INTEGER NOT NULL DEFAULT 0,
-  pay_symbol TEXT NOT NULL DEFAULT 'IDRX'
+  pay_symbol TEXT NOT NULL DEFAULT 'IDRX',
+  is_on_chain INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_passes_visit ON passes (nik_hash, dest_id, visit_date);
 CREATE TABLE IF NOT EXISTS blocks (
@@ -89,7 +91,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   gas_fee TEXT NOT NULL,
   status TEXT NOT NULL,
   details TEXT NOT NULL,
-  seq INTEGER NOT NULL
+  seq INTEGER NOT NULL,
+  is_on_chain INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS reports (
   id TEXT PRIMARY KEY,
@@ -108,17 +111,32 @@ CREATE TABLE IF NOT EXISTS stats (
 );
 `);
 
+// Migrasi aman bila file tourpass.db sudah ada dari versi sebelumnya
+const ensureColumn = (table: string, column: string, definition: string) => {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  }
+};
+ensureColumn('orders', 'idempotency_key', 'TEXT');
+ensureColumn('orders', 'request_fingerprint', 'TEXT');
+ensureColumn('passes', 'is_on_chain', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('transactions', 'is_on_chain', 'INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders (idempotency_key) WHERE idempotency_key IS NOT NULL;');
+db.exec('CREATE INDEX IF NOT EXISTS idx_orders_fingerprint ON orders (request_fingerprint, created_at);');
+
 export const NIK_SALT = process.env.NIK_SALT || 'tourpass-demo-salt';
 export const hashNik = (nik: string) => crypto.createHash('sha256').update(`${NIK_SALT}:${nik}`).digest('hex');
 export const randomHex = (bytes = 32) => '0x' + crypto.randomBytes(bytes).toString('hex');
 
 /**
- * Jalankan fungsi dalam satu transaksi database.
+ * Jalankan fungsi dalam satu transaksi database terisolasi (BEGIN IMMEDIATE).
+ * Mencegah kondisi balapan pada permintaan ganda secara bersamaan.
  * Error tak terduga membatalkan semuanya; error validasi yang ditandai `keepChanges`
  * tetap menyimpan catatan penolakan (statistik, transaksi REVERTED) sebelum dilempar.
  */
 export const transaction = <T>(fn: () => T): T => {
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
     db.exec('COMMIT');
@@ -139,7 +157,7 @@ export const nextSeq = () => {
   return txSeq;
 };
 
-/** Tambahkan satu blok berisi satu transaksi ke buku besar simulasi. */
+/** Tambahkan satu blok berisi satu transaksi ke buku besar (simulasi atau on-chain). */
 export const appendLedgerTx = (tx: {
   from: string;
   method: string;
@@ -147,31 +165,35 @@ export const appendLedgerTx = (tx: {
   destName: string;
   value: string;
   gasFee: string;
-  status: 'SUCCESS' | 'REVERTED';
+  status: TransactionStatus;
   details: string;
   txHash?: string;
+  blockNumber?: number;
+  isOnChain?: boolean;
 }) => {
+  const normalizedStatus = normalizeTransactionStatus(tx.status);
   const last = db.prepare('SELECT block_number, block_hash FROM blocks ORDER BY block_number DESC LIMIT 1').get() as
     | { block_number: number; block_hash: string }
     | undefined;
-  const blockNumber = (last?.block_number ?? 18492025) + 1;
+  const blockNumber = tx.blockNumber ?? (last?.block_number ?? 18492025) + 1;
   const txHash = tx.txHash ?? randomHex();
+  const isOnChain = tx.isOnChain ? 1 : 0;
   db.prepare(
-    `INSERT INTO blocks (block_number, block_hash, parent_hash, timestamp, tx_count, miner, gas_used, gas_limit, base_fee)
+    `INSERT OR IGNORE INTO blocks (block_number, block_hash, parent_hash, timestamp, tx_count, miner, gas_used, gas_limit, base_fee)
      VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`
   ).run(
     blockNumber,
     randomHex(),
     last?.block_hash ?? '0x0',
     new Date().toISOString(),
-    'Polygon PoS Validator #04 (Nusantara Node)',
+    tx.isOnChain ? 'Polygon Amoy Testnet Node' : 'Simulasi Lokal · Validator #04',
     '380,240 (12.6%)',
     '30,000,000',
     '28.2 Gwei'
   );
   db.prepare(
-    `INSERT INTO transactions (tx_hash, block_number, timestamp, from_addr, to_addr, method, token_id, dest_name, value, gas_fee, status, details, seq)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO transactions (tx_hash, block_number, timestamp, from_addr, to_addr, method, token_id, dest_name, value, gas_fee, status, details, seq, is_on_chain)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     txHash,
     blockNumber,
@@ -183,9 +205,10 @@ export const appendLedgerTx = (tx: {
     tx.destName,
     tx.value,
     tx.gasFee,
-    tx.status,
+    normalizedStatus,
     tx.details,
-    nextSeq()
+    nextSeq(),
+    isOnChain
   );
   return { txHash, blockNumber };
 };

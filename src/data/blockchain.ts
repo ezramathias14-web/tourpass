@@ -10,6 +10,8 @@ export interface BlockchainBlock {
   baseFee: string;
 }
 
+export type TransactionStatus = 'SUCCESS' | 'REVERTED' | 'PENDING' | 'FAILED';
+
 export interface BlockchainTransaction {
   txHash: string;
   blockNumber: number;
@@ -21,9 +23,64 @@ export interface BlockchainTransaction {
   destName: string;
   valueEth: string;
   gasFee: string;
-  status: 'SUCCESS' | 'REVERTED';
+  status: TransactionStatus;
   details: string;
+  isOnChain?: boolean;
 }
+
+export const normalizeTransactionStatus = (raw: unknown): TransactionStatus => {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (s === 'REVERTED' || s === 'REVERT') return 'REVERTED';
+  if (s === 'PENDING' || s === 'WAITING') return 'PENDING';
+  if (s === 'FAILED' || s === 'FAIL' || s === 'ERROR' || s === 'REJECTED') return 'FAILED';
+  if (s === 'SUCCESS' || s === 'CONFIRMED' || s === 'OK') return 'SUCCESS';
+  return 'FAILED';
+};
+
+export const TX_STATUS_META: Record<
+  TransactionStatus,
+  {
+    label: TransactionStatus;
+    labelId: string;
+    badgeClass: string;
+    chipClass: string;
+    noteClass: string;
+    noteTitle: string;
+  }
+> = {
+  SUCCESS: {
+    label: 'SUCCESS',
+    labelId: 'Berhasil',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    chipClass: 'bg-emerald-100 text-emerald-800',
+    noteClass: 'bg-emerald-50/70 border-emerald-200 text-emerald-950',
+    noteTitle: 'Catatan Transaksi:'
+  },
+  REVERTED: {
+    label: 'REVERTED',
+    labelId: 'Ditolak Kontrak (Reverted)',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    chipClass: 'bg-rose-100 text-rose-800',
+    noteClass: 'bg-rose-50/80 border-rose-200 text-rose-950',
+    noteTitle: 'Alasan Penolakan (REVERT):'
+  },
+  PENDING: {
+    label: 'PENDING',
+    labelId: 'Menunggu Konfirmasi',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    chipClass: 'bg-amber-100 text-amber-800',
+    noteClass: 'bg-amber-50/80 border-amber-200 text-amber-950',
+    noteTitle: 'Status Antrean Jaringan:'
+  },
+  FAILED: {
+    label: 'FAILED',
+    labelId: 'Gagal Eksekusi',
+    badgeClass: 'bg-red-100 text-red-800 border-red-300',
+    chipClass: 'bg-red-100 text-red-900',
+    noteClass: 'bg-red-50/80 border-red-300 text-red-950',
+    noteTitle: 'Keterangan Kegagalan:'
+  }
+};
 
 export const SMART_CONTRACT = {
   name: 'TourPassNFT',

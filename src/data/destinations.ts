@@ -403,4 +403,5 @@ export interface SmartPass {
   holderNik: string;
   refreshedAt: number;
   transferCount?: number; // Berapa kali tiket sudah dialihkan nama (maks. ANTI_CALO_RULES.maxTransfersPerTicket)
+  isOnChain?: boolean; // true hanya jika benar-benar dicetak ke jaringan blockchain publik
 }

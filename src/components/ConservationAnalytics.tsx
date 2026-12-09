@@ -37,6 +37,7 @@ import {
 import { SmartPass, Destination } from '../data/destinations';
 import { BlockchainTransaction, SMART_CONTRACT } from '../data/blockchain';
 import { sound } from '../utils/sound';
+import { IS_CONTRACT_DEPLOYED, DEPLOYED_CONTRACT_ADDRESS } from '../utils/web3';
 
 interface Props {
   passes: SmartPass[];
@@ -314,14 +315,15 @@ export const ConservationAnalytics: React.FC<Props> = ({
         destinationName: dest?.shortName || 'Taman Nasional',
         ticketPrice: p.pricePaid,
         conservationAmount: conservationCut,
-        percentage: '35% On-Chain Mint Split',
+        percentage: p.isOnChain ? '35% On-Chain Mint Split' : '35% Alokasi Konservasi (Simulasi)',
         txHash: p.txHash || `0x7b2a9e...${p.tokenId}`,
         projectAssigned: dest?.id === 'komodo' ? 'Pelestarian Komodo' : 
                          dest?.id === 'bromo' ? 'Restorasi Kaldera TNBTS' :
                          dest?.id === 'raja-ampat' ? 'Terumbu Karang Misool' :
                          dest?.id === 'bunaken' ? 'Mangrove Bunaken' : 'Preservasi Borobudur',
         blockNumber: p.blockNumber || 42890500 + idx,
-        isUserPass: true
+        isUserPass: true,
+        isOnChain: Boolean(p.isOnChain)
       };
     });
 
@@ -333,11 +335,12 @@ export const ConservationAnalytics: React.FC<Props> = ({
         destinationName: 'Pulau Padar (Komodo)',
         ticketPrice: 120000,
         conservationAmount: 42000,
-        percentage: '35% On-Chain Mint Split',
+        percentage: '35% Alokasi Konservasi',
         txHash: '0x9a8f2c31e45d678b90123456789abcdef0123456789abcdef0123456789abcde',
         projectAssigned: 'Pelestarian Komodo & Patroli Laut',
-        blockNumber: 42891102,
-        isUserPass: false
+        blockNumber: 18492025,
+        isUserPass: false,
+        isOnChain: false
       },
       {
         id: 'fix-2',
@@ -346,11 +349,12 @@ export const ConservationAnalytics: React.FC<Props> = ({
         destinationName: 'Bromo Penanjakan',
         ticketPrice: 34000,
         conservationAmount: 11900,
-        percentage: '35% On-Chain Mint Split',
+        percentage: '35% Alokasi Konservasi',
         txHash: '0x3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d',
         projectAssigned: 'Restorasi Kaldera & Edelweiss TNBTS',
-        blockNumber: 42891098,
-        isUserPass: false
+        blockNumber: 18492023,
+        isUserPass: false,
+        isOnChain: false
       },
       {
         id: 'fix-3',
@@ -362,8 +366,9 @@ export const ConservationAnalytics: React.FC<Props> = ({
         percentage: '5% EIP-2981 Resale Royalty',
         txHash: '0x6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f',
         projectAssigned: 'Rehabilitasi Karang Keras Raja Ampat',
-        blockNumber: 42891084,
-        isUserPass: false
+        blockNumber: 18492020,
+        isUserPass: false,
+        isOnChain: false
       },
       {
         id: 'fix-4',
@@ -372,11 +377,12 @@ export const ConservationAnalytics: React.FC<Props> = ({
         destinationName: 'Borobudur Sunrise',
         ticketPrice: 50000,
         conservationAmount: 17500,
-        percentage: '35% On-Chain Mint Split',
+        percentage: '35% Alokasi Konservasi',
         txHash: '0x5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c',
         projectAssigned: 'Preservasi Mikroklimat Batu Borobudur',
-        blockNumber: 42891072,
-        isUserPass: false
+        blockNumber: 18492018,
+        isUserPass: false,
+        isOnChain: false
       }
     ];
 
@@ -395,14 +401,10 @@ export const ConservationAnalytics: React.FC<Props> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-bold text-emerald-300 border border-emerald-400/30">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>On-Chain Conservation Treasury</span>
+                <span>{IS_CONTRACT_DEPLOYED ? 'On-Chain Conservation Treasury' : 'Simulasi Perbendaharaan Konservasi (Rancangan EIP-2981)'}</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-mono text-slate-200">
-                EIP-2981 Verified · Multi-Sig Protected
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/30 px-2 py-0.5 text-[11px] font-bold text-emerald-200">
-                <Activity className="w-3 h-3 animate-pulse text-emerald-400" />
-                <span>Real-Time Inflow</span>
+                {IS_CONTRACT_DEPLOYED ? 'EIP-2981 Verified · Polygon Amoy' : 'Mode Simulasi Lokal · Siap Deploy Testnet'}
               </span>
             </div>
 
@@ -410,8 +412,9 @@ export const ConservationAnalytics: React.FC<Props> = ({
               Visual Analytics: Alokasi Dana Konservasi Alam
             </h2>
             <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-              Setiap pembelian tiket wisata di ekosistem TourPass Nusantara secara transparan menyalurkan 
-              <strong> 35% nominal tiket primer</strong> dan <strong> 5% royalti penjualan sekunder</strong> langsung ke perbendaharaan multi-sig Balai Konservasi. Tidak ada dana mengendap; data tercatat permanen di blockchain Polygon Amoy.
+              Setiap pembelian tiket wisata di TourPass Nusantara mengalokasikan
+              <strong> 35% nominal tiket primer</strong> dan <strong>5% royalti pengalihan sekunder</strong> ke rekening perbendaharaan Balai Konservasi sesuai rancangan smart contract <code>TourPassNFT (EIP-2981)</code>.
+              {!IS_CONTRACT_DEPLOYED && ' Pada versi prototype ini, pencatatan dana dan hash transaksi masih berupa simulasi database lokal sebelum deployment testnet Polygon Amoy.'}
             </p>
           </div>
 
@@ -420,9 +423,8 @@ export const ConservationAnalytics: React.FC<Props> = ({
             <div className="rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 p-4 sm:p-5 text-xs space-y-2 min-w-[280px]">
               <div className="flex items-center justify-between text-emerald-200">
                 <span className="text-[10px] uppercase font-bold tracking-wider">
-                  Alamat On-Chain Treasury
+                  {IS_CONTRACT_DEPLOYED ? 'Alamat On-Chain Treasury' : 'Alamat Treasury (Referensi Demo)'}
                 </span>
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
               </div>
               <div className="flex items-center justify-between gap-3 font-mono font-bold text-sm text-white bg-black/25 px-3 py-2 rounded-xl">
                 <span>{SMART_CONTRACT.treasuryAddress.slice(0, 10)}...{SMART_CONTRACT.treasuryAddress.slice(-6)}</span>
@@ -555,9 +557,9 @@ export const ConservationAnalytics: React.FC<Props> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
                 <div className="flex items-center gap-2">
-                  <div className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <TrendingUp className="w-4 h-4 text-emerald-600 shrink-0" />
                   <h3 className="font-bold text-base text-slate-900">
-                    Arus Dana Konservasi Real-Time (On-Chain Inflow)
+                    Arus Dana Konservasi ({IS_CONTRACT_DEPLOYED ? 'On-Chain Inflow' : 'Simulasi EIP-2981'})
                   </h3>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -647,7 +649,7 @@ export const ConservationAnalytics: React.FC<Props> = ({
                     const formatted = `Rp ${num.toLocaleString('id-ID')}`;
                     if (name === 'primaryFund') return [formatted, 'Alokasi Tiket Primer (35%)'];
                     if (name === 'royaltyFund') return [formatted, 'Royalti Sekunder (5%)'];
-                    if (name === 'cumulative') return [formatted, 'Akumulasi Treasury On-Chain'];
+                    if (name === 'cumulative') return [formatted, IS_CONTRACT_DEPLOYED ? 'Akumulasi Treasury On-Chain' : 'Akumulasi Treasury (Simulasi)'];
                     return [formatted, String(name)];
                   }}
                   labelStyle={{ fontWeight: 'bold', color: '#1B382B' }}
@@ -695,7 +697,7 @@ export const ConservationAnalytics: React.FC<Props> = ({
             <div className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                <span>Akumulasi Total On-Chain</span>
+                <span>{IS_CONTRACT_DEPLOYED ? 'Akumulasi Total On-Chain' : 'Akumulasi Total (Simulasi)'}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-700" />
@@ -707,7 +709,7 @@ export const ConservationAnalytics: React.FC<Props> = ({
               </span>
             </div>
             <span className="text-[11px] font-mono text-slate-400">
-              Synced with Polygon Amoy RPC
+              {IS_CONTRACT_DEPLOYED ? 'Synced with Polygon Amoy RPC' : 'Simulasi Lokal · Rancangan EIP-2981'}
             </span>
           </div>
         </div>
@@ -932,7 +934,9 @@ export const ConservationAnalytics: React.FC<Props> = ({
                 </div>
                 <div className="flex-1 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">On-Chain Multi-Sig Treasury</span>
+                    <span className="font-bold text-slate-900">
+                      {IS_CONTRACT_DEPLOYED ? 'On-Chain Multi-Sig Treasury' : 'Simulasi Multi-Sig Treasury'}
+                    </span>
                     <span className="font-mono text-[10px] text-slate-500">0x3D92...1234</span>
                   </div>
                   <span className="text-slate-500 block mt-0.5">
@@ -1059,7 +1063,9 @@ export const ConservationAnalytics: React.FC<Props> = ({
 
                 <div className="pt-2 border-t border-slate-200/80 text-[10px] text-slate-500 flex items-center justify-between">
                   <span className="truncate max-w-[180px]">Penerima: {proj.beneficiaries}</span>
-                  <span className="font-mono text-emerald-700">On-Chain</span>
+                  <span className="font-mono text-emerald-700">
+                    {IS_CONTRACT_DEPLOYED ? 'On-Chain' : 'Simulasi EIP-2981'}
+                  </span>
                 </div>
               </div>
             );
@@ -1072,9 +1078,9 @@ export const ConservationAnalytics: React.FC<Props> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div>
             <div className="flex items-center gap-2">
-              <div className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping" />
+              <Layers className="w-4 h-4 text-emerald-600 shrink-0" />
               <h3 className="font-bold text-base text-slate-900">
-                Log Transaksi Real-Time Penyaluran Dana Konservasi
+                Log Transaksi Penyaluran Dana Konservasi
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -1148,25 +1154,34 @@ export const ConservationAnalytics: React.FC<Props> = ({
                       <span className="font-mono text-[11px] text-slate-500">
                         {flow.txHash.slice(0, 8)}...{flow.txHash.slice(-6)}
                       </span>
-                      <a
-                        href={`${SMART_CONTRACT.explorerBaseUrl}/tx/${flow.txHash}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-slate-400 hover:text-emerald-700 cursor-pointer"
-                        title="Lihat di PolygonScan"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                      {flow.isOnChain && (
+                        <a
+                          href={`${SMART_CONTRACT.explorerBaseUrl}/tx/${flow.txHash}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-slate-400 hover:text-emerald-700 cursor-pointer"
+                          title="Lihat di PolygonScan"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
                     <span className="text-[10px] font-mono text-slate-400 block">
                       Blok #{flow.blockNumber}
                     </span>
                   </td>
                   <td className="py-3 px-3 text-right">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>On-Chain</span>
-                    </span>
+                    {flow.isOnChain ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>On-Chain</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                        <Clock className="w-3 h-3" />
+                        <span>Simulasi</span>
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1178,18 +1193,26 @@ export const ConservationAnalytics: React.FC<Props> = ({
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              Seluruh mutasi perbendaharaan dilindungi kontrak pintar <strong>TourPassNFT (EIP-2981)</strong> dan diaudit secara terbuka.
+              {IS_CONTRACT_DEPLOYED
+                ? 'Mutasi perbendaharaan tercatat pada smart contract TourPassNFT (EIP-2981) di Polygon Amoy.'
+                : 'Mutasi pada prototype ini dicatat di log simulasi lokal (SQLite) mengikuti skema TourPassNFT (EIP-2981); transaksi demo tidak muncul di PolygonScan Amoy.'}
             </span>
           </div>
-          <a
-            href={`${SMART_CONTRACT.explorerBaseUrl}/address/${SMART_CONTRACT.treasuryAddress}`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-1 text-emerald-800 font-bold hover:underline shrink-0"
-          >
-            <span>Verifikasi Saldo Treasury di Explorer</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </a>
+          {IS_CONTRACT_DEPLOYED ? (
+            <a
+              href={`${SMART_CONTRACT.explorerBaseUrl}/address/${DEPLOYED_CONTRACT_ADDRESS}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1 text-emerald-800 font-bold hover:underline shrink-0"
+            >
+              <span>Verifikasi Kontrak di Explorer</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
+          ) : (
+            <span className="text-[11px] font-mono text-amber-800 font-semibold shrink-0">
+              Status: Simulasi Lokal (Non-Testnet)
+            </span>
+          )}
         </div>
       </div>
     </div>

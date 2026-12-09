@@ -81,9 +81,11 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
         sound.success();
         setScanResult({
           status: 'valid',
-          title: 'TIKET SAH — MASUK DIIZINKAN (ON-CHAIN VALIDATED)',
-          details: `Wisatawan: ${currentPass.holderName} · ${currentDest.shortName} · QR & KTP cocok · redeemTicket() berhasil`,
-          visitor: `Kode: ${ticketCode} · TxID: ${result.txHash?.slice(0, 10)}... · Blok #${result.blockNumber}`,
+          title: currentPass.isOnChain
+            ? 'TIKET SAH — MASUK DIIZINKAN (TERVERIFIKASI ON-CHAIN)'
+            : 'TIKET SAH — MASUK DIIZINKAN (TERVERIFIKASI)',
+          details: `Wisatawan: ${currentPass.holderName} · ${currentDest.shortName} · QR HMAC & KTP cocok · redeemTicket() tercatat di ${currentPass.isOnChain ? 'Polygon Amoy' : 'riwayat simulasi lokal'}`,
+          visitor: `Kode: ${ticketCode} · Ref: ${result.txHash?.slice(0, 10)}... · Blok #${result.blockNumber}`,
           seat: currentPass.slotNumber,
           txHash: result.txHash
         });
@@ -158,17 +160,17 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
           <div className="h-3 w-3 rounded-full bg-emerald-400 animate-pulse" />
           <div>
             <span className="font-bold text-xs sm:text-sm block">
-              Node Validator Petugas: Pos Gerbang 01 {currentDest.shortName}
+              Pos Pemeriksaan Petugas: Gerbang 01 {currentDest.shortName}
             </span>
             <span className="text-[11px] text-emerald-200 font-mono">
-              Polygon Amoy Node #04 · RPC: Connected · Gas Sponsored by Balai Paymaster
+              Verifikasi QR Dinamis (HMAC) + KTP · Mode Simulasi Lokal (Siap Kontrak Polygon Amoy)
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <span className="px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-mono text-emerald-300">
-            Smart Contract: TourPassNFT.sol
+            Rancangan Kontrak: TourPassNFT.sol
           </span>
         </div>
       </div>

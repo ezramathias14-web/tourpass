@@ -31,6 +31,7 @@ import {
 import { sound } from '../utils/sound';
 
 interface Props {
+  destinations?: Destination[];
   onSelectDestination: (dest: Destination) => void;
   onBookDestination: (dest: Destination) => void;
 }
@@ -47,7 +48,11 @@ const MapController: React.FC<{ selectedDest: Destination | null; zoom: number }
   return null;
 };
 
-export const ArchipelagoMap: React.FC<Props> = ({ onSelectDestination, onBookDestination }) => {
+export const ArchipelagoMap: React.FC<Props> = ({
+  destinations = DESTINATIONS,
+  onSelectDestination,
+  onBookDestination
+}) => {
   const [selectedId, setSelectedId] = useState<string>('uluwatu');
   const [hoveredDest, setHoveredDest] = useState<Destination | null>(null);
   const [activeIslandFilter, setActiveIslandFilter] = useState<string>('all');
@@ -58,7 +63,7 @@ export const ArchipelagoMap: React.FC<Props> = ({ onSelectDestination, onBookDes
   const [zoomLevel, setZoomLevel] = useState<number>(7);
   const [infoWindowOpen, setInfoWindowOpen] = useState<boolean>(true);
 
-  const selectedDest = DESTINATIONS.find((d) => d.id === selectedId) || DESTINATIONS[0];
+  const selectedDest = destinations.find((d) => d.id === selectedId) || destinations[0];
 
   const islands = [
     { key: 'all', label: 'Seluruh Nusantara' },
@@ -248,7 +253,7 @@ export const ArchipelagoMap: React.FC<Props> = ({ onSelectDestination, onBookDes
                 >
                   <MapController selectedDest={selectedDest} zoom={zoomLevel} />
 
-                  {DESTINATIONS.map((dest) => {
+                  {destinations.map((dest) => {
                     const isSelected = dest.id === selectedId;
                     const isHovered = hoveredDest?.id === dest.id;
                     const isVisible = activeIslandFilter === 'all' || dest.island === activeIslandFilter;
@@ -439,7 +444,7 @@ export const ArchipelagoMap: React.FC<Props> = ({ onSelectDestination, onBookDes
                 <path d="M770 180 C800 165 830 195 825 220 C845 230 890 225 930 250 C945 270 940 330 920 360 C870 370 830 340 810 300 C785 280 760 250 765 210 C762 195 765 185 770 180 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.5" />
 
                 {/* Vector Map Pins with Hover Effects and Pulse */}
-                {DESTINATIONS.map((dest) => {
+                {destinations.map((dest) => {
                   const isSelected = dest.id === selectedId;
                   const isHovered = hoveredDest?.id === dest.id;
                   const isVisible = activeIslandFilter === 'all' || dest.island === activeIslandFilter;

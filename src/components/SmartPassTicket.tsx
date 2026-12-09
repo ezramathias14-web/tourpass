@@ -131,25 +131,25 @@ export const SmartPassTicket: React.FC<Props> = ({
 
             <div>
               <span className="block text-[10px] uppercase font-bold text-slate-400">
-                Identitas NFT On-Chain
+                Identitas Tiket &amp; NFT
               </span>
               <span className="font-mono font-bold text-slate-900 block mt-0.5">
-                Token ID #{pass.tokenId} (ERC-721)
+                Token ID #{pass.tokenId} ({pass.isOnChain ? 'ERC-721 On-Chain' : 'Simulasi ERC-721'})
               </span>
-              <span className="text-[10px] text-purple-700 font-semibold block">
-                {pass.network || 'Polygon Amoy'}
+              <span className={`text-[10px] font-semibold block ${pass.isOnChain ? 'text-purple-700' : 'text-amber-700'}`}>
+                {pass.isOnChain ? `${pass.network || 'Polygon Amoy'} (On-Chain)` : 'Simulasi Lokal (Off-Chain SQLite)'}
               </span>
             </div>
 
             <div>
               <span className="block text-[10px] uppercase font-bold text-slate-400">
-                Kode Registrasi & Hash
+                Kode Registrasi &amp; Hash
               </span>
               <span className="font-mono font-bold text-slate-900 block mt-0.5">
                 TP-2026-BRM-{pass.tokenId}
               </span>
               <span className="text-[10px] text-emerald-700 font-semibold">
-                Status: {isRedeemed ? 'Sudah Dipakai (Redeemed on-chain)' : 'Siap Check-in'}
+                Status: {isRedeemed ? 'Sudah Dipakai (Redeemed)' : 'Siap Check-in'}
               </span>
             </div>
 
@@ -174,8 +174,14 @@ export const SmartPassTicket: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Blockchain On-Chain Verification Strip */}
+          {/* Blockchain Verification Strip */}
           <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] font-mono space-y-1">
+            <div className="flex justify-between items-center text-slate-600">
+              <span>Status Pencatatan:</span>
+              <span className={`font-bold ${pass.isOnChain ? 'text-purple-700' : 'text-amber-700'}`}>
+                {pass.isOnChain ? 'On-Chain Polygon Amoy' : 'Simulasi Lokal (Off-Chain)'}
+              </span>
+            </div>
             <div className="flex justify-between items-center text-slate-600">
               <span>Tx Hash:</span>
               <span className="font-bold text-slate-800">{pass.txHash ? `${pass.txHash.slice(0, 10)}...${pass.txHash.slice(-6)}` : '0x4f82...8c21'}</span>

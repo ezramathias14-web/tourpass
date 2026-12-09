@@ -292,7 +292,7 @@ export const AntiCaloCenter: React.FC<Props> = ({
                 <span>Tidak terdaftar — kemungkinan tiket palsu</span>
               </div>
               <p className="mt-1">
-                Kode <span className="font-mono font-bold">{checkResult.code}</span> tidak ada di buku besar TourPass. Jangan
+                Kode <span className="font-mono font-bold">{checkResult.code}</span> tidak ada di riwayat TourPass. Jangan
                 transfer uang, dan laporkan penjualnya lewat formulir di samping.
               </p>
             </div>

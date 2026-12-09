@@ -1,16 +1,28 @@
 import express, { Request, Response } from 'express';
 import crypto from 'crypto';
 import { DESTINATIONS } from '../src/data/destinations';
-import { SMART_CONTRACT } from '../src/data/blockchain';
-import { ANTI_CALO_RULES, maskNik, parseTicketCode } from '../src/data/antiCalo';
-import { FAUCET_AMOUNTS, STABLECOINS, StablecoinSymbol, formatToken, idrToToken } from '../src/data/stablecoins';
+import { SMART_CONTRACT, TransactionStatus, normalizeTransactionStatus } from '../src/data/blockchain';
+import { ANTI_CALO_RULES, maskNik, parseTicketCode, validateNik } from '../src/data/antiCalo';
+import { FAUCET_AMOUNTS, INITIAL_STABLE_BALANCES, STABLECOINS, StablecoinSymbol, formatToken, idrToToken } from '../src/data/stablecoins';
 import { SERVICE_FEE } from '../src/data/demo';
 import { DEMO_WALLET, VISIT_DATES, appendLedgerTx, bumpStat, db, hashNik, nextSeq, seedDatabase, transaction } from './db';
-import { currentQr, isQrValid, orderLimiter, ORDER_LIMIT_PER_MINUTE } from './security';
+import {
+  currentQr,
+  isQrValid,
+  issueWalletChallenge,
+  issueWalletSessionToken,
+  normalizeEvmAddress,
+  orderLimiter,
+  ORDER_LIMIT_PER_MINUTE,
+  verifyWalletChallengeSignature,
+  verifyWalletSessionHeader
+} from './security';
 
 export const api = express.Router();
 
 const COIN_COLUMN: Record<StablecoinSymbol, 'idrx' | 'usdc' | 'usdt'> = { IDRX: 'idrx', USDC: 'usdc', USDT: 'usdt' };
+const CANONICAL_DEMO_WALLET = normalizeEvmAddress(DEMO_WALLET) || DEMO_WALLET;
+const AMOY_RPC_URL = 'https://rpc-amoy.polygon.technology';
 
 class ApiError extends Error {
   readonly keepChanges = true; // penolakan tetap dicatat (lihat transaction() di db.ts)
@@ -19,10 +31,10 @@ class ApiError extends Error {
   }
 }
 
-/** Bungkus handler agar ApiError otomatis jadi respons JSON. */
-const handle = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) => {
+/** Bungkus handler sinkron/asinkron agar ApiError otomatis jadi respons JSON. */
+const handle = (fn: (req: Request, res: Response) => unknown | Promise<unknown>) => async (req: Request, res: Response) => {
   try {
-    const result = fn(req, res);
+    const result = await fn(req, res);
     if (!res.headersSent) res.json(result);
   } catch (err) {
     if (err instanceof ApiError) {
@@ -53,7 +65,7 @@ const nowWib = () =>
 type PassRow = {
   token_id: number; dest_id: string; visit_date: string; slot_time: string; slot_number: string; price_paid: number;
   status: string; minted_at: string; redeemed_at: string | null; tx_hash: string; block_number: number; owner_wallet: string;
-  holder_name: string; holder_nik: string; nik_hash: string; transfer_count: number; pay_symbol: string;
+  holder_name: string; holder_nik: string; nik_hash: string; transfer_count: number; pay_symbol: string; is_on_chain: number;
 };
 
 const toPass = (r: PassRow, revealNik: boolean) => ({
@@ -79,17 +91,86 @@ const toPass = (r: PassRow, revealNik: boolean) => ({
   holderNik: revealNik ? r.holder_nik : maskNik(r.holder_nik),
   refreshedAt: Date.now(),
   transferCount: r.transfer_count,
-  paySymbol: r.pay_symbol
+  paySymbol: r.pay_symbol,
+  isOnChain: Boolean(r.is_on_chain)
 });
 
 const getPass = (tokenId: number) => db.prepare('SELECT * FROM passes WHERE token_id = ?').get(tokenId) as PassRow | undefined;
 
-const getWallet = (address: string) => {
-  const w = db.prepare('SELECT * FROM wallets WHERE address = ?').get(address) as
+const getWallet = (rawAddress: string) => {
+  const address = normalizeEvmAddress(rawAddress);
+  if (!address) throw new ApiError(400, 'BAD_WALLET', 'Format alamat dompet tidak valid');
+  let w = db.prepare('SELECT * FROM wallets WHERE LOWER(address) = LOWER(?)').get(address) as
     | { address: string; matic: number; idrx: number; usdc: number; usdt: number }
     | undefined;
+  if (!w) {
+    db.prepare('INSERT OR IGNORE INTO wallets (address, matic, idrx, usdc, usdt) VALUES (?, ?, ?, ?, ?)').run(
+      address,
+      0,
+      INITIAL_STABLE_BALANCES.IDRX,
+      INITIAL_STABLE_BALANCES.USDC,
+      INITIAL_STABLE_BALANCES.USDT
+    );
+    w = db.prepare('SELECT * FROM wallets WHERE LOWER(address) = LOWER(?)').get(address) as
+      | { address: string; matic: number; idrx: number; usdc: number; usdt: number }
+      | undefined;
+  }
   if (!w) throw new ApiError(404, 'WALLET_NOT_FOUND', 'Dompet tidak terdaftar');
   return w;
+};
+
+/** Verifikasi sesi Bearer dompet agar pengirim tidak bisa memalsukan req.body.wallet. */
+const requireVerifiedWallet = (req: Request, rawClaimedWallet: unknown) => {
+  const claimedWallet = normalizeEvmAddress(rawClaimedWallet);
+  if (!claimedWallet) {
+    throw new ApiError(400, 'BAD_WALLET', 'Alamat dompet wajib berupa alamat EVM yang valid.');
+  }
+  const session = verifyWalletSessionHeader(req.headers.authorization);
+  if (!session) {
+    throw new ApiError(
+      401,
+      'WALLET_AUTH_REQUIRED',
+      'Identitas dompet belum terverifikasi. Hubungkan & tanda tangani verifikasi dompet terlebih dahulu.'
+    );
+  }
+  if (session.wallet.toLowerCase() !== claimedWallet.toLowerCase()) {
+    throw new ApiError(403, 'WALLET_MISMATCH', 'Alamat dompet pada permintaan tidak sesuai dengan sesi dompet terverifikasi.');
+  }
+  return { wallet: session.wallet, mode: session.mode };
+};
+
+const verifyOnChainTxViaRpc = async (
+  txHash: string
+): Promise<{ verified: boolean; status: TransactionStatus; blockNumber?: number }> => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4500);
+  try {
+    const res = await fetch(AMOY_RPC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionByHash', params: [txHash] }),
+      signal: ctrl.signal
+    });
+    if (!res.ok) return { verified: false, status: 'FAILED' };
+    const data = (await res.json()) as { result?: { blockNumber?: string | null } | null };
+    if (!data.result) return { verified: false, status: 'FAILED' };
+    if (!data.result.blockNumber) return { verified: true, status: 'PENDING' };
+
+    const recRes = await fetch(AMOY_RPC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'eth_getTransactionReceipt', params: [txHash] }),
+      signal: ctrl.signal
+    });
+    const recData = (await recRes.json()) as { result?: { status?: string; blockNumber?: string } | null };
+    const blockNumber = Number.parseInt(data.result.blockNumber, 16);
+    if (recData.result?.status === '0x0') return { verified: true, status: 'REVERTED', blockNumber };
+    return { verified: true, status: 'SUCCESS', blockNumber };
+  } catch {
+    return { verified: false, status: 'FAILED' };
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 const getStats = () => {
@@ -103,9 +184,6 @@ const findDestination = (destId: string) => {
   return dest;
 };
 
-// ---------- Bentuk data ----------
-// Validasi isi form (NIK, batas tiket, verifikasi manusia, dsb.) dilakukan di frontend
-// (src/data/formValidation.ts). Server hanya memastikan bentuk data bisa disimpan.
 type GuestInput = { name: string; nik: string };
 
 const parseGuests = (raw: unknown): GuestInput[] => {
@@ -121,16 +199,50 @@ const STAT_KEY: Record<string, string> = {
 };
 
 // =====================================================================
-// Endpoint
+// Endpoint Autentikasi & Verifikasi Dompet
+// =====================================================================
+
+api.post('/auth/wallet/challenge', handle((req) => {
+  const challenge = issueWalletChallenge(req.body?.address);
+  if (!challenge) {
+    throw new ApiError(400, 'BAD_WALLET', 'Format alamat dompet EVM tidak valid.');
+  }
+  return challenge;
+}));
+
+api.post('/auth/wallet/verify', handle((req) => {
+  const res = verifyWalletChallengeSignature({
+    address: req.body?.address,
+    nonce: req.body?.nonce,
+    signature: req.body?.signature
+  });
+  if (!res.ok) {
+    throw new ApiError(401, res.code, res.error);
+  }
+  getWallet(res.session.address);
+  return res.session;
+}));
+
+api.post('/auth/demo-session', handle((req) => {
+  const address = normalizeEvmAddress(req.body?.address || CANONICAL_DEMO_WALLET);
+  if (!address || address.toLowerCase() !== CANONICAL_DEMO_WALLET.toLowerCase()) {
+    throw new ApiError(403, 'DEMO_WALLET_ONLY', 'Alamat dompet non-demo wajib melalui verifikasi tanda tangan kriptografis.');
+  }
+  getWallet(address);
+  return issueWalletSessionToken(address, 'demo');
+}));
+
+// =====================================================================
+// Endpoint Aplikasi
 // =====================================================================
 
 api.get('/health', handle(() => ({ status: 'ok', timestamp: new Date().toISOString() })));
 
 /** Semua data yang dibutuhkan UI dalam satu panggilan. */
 api.get('/state', handle((req) => {
-  const wallet = String(req.query.wallet || DEMO_WALLET);
+  const wallet = normalizeEvmAddress(String(req.query.wallet || CANONICAL_DEMO_WALLET)) || CANONICAL_DEMO_WALLET;
   const w = getWallet(wallet);
-  const passes = (db.prepare('SELECT * FROM passes WHERE owner_wallet = ? ORDER BY token_id DESC').all(wallet) as PassRow[]).map((p) =>
+  const passes = (db.prepare('SELECT * FROM passes WHERE LOWER(owner_wallet) = LOWER(?) ORDER BY token_id DESC').all(w.address) as PassRow[]).map((p) =>
     toPass(p, true)
   );
   const quotas = db.prepare('SELECT dest_id, visit_date, remaining FROM quotas').all() as { dest_id: string; visit_date: string; remaining: number }[];
@@ -140,7 +252,10 @@ api.get('/state', handle((req) => {
   }));
   const transactions = (db.prepare('SELECT * FROM transactions ORDER BY seq DESC LIMIT 50').all() as any[]).map((t) => ({
     txHash: t.tx_hash, blockNumber: t.block_number, timestamp: ago(t.timestamp), from: t.from_addr, to: t.to_addr,
-    method: t.method, tokenId: t.token_id, destName: t.dest_name, valueEth: t.value, gasFee: t.gas_fee, status: t.status, details: t.details
+    method: t.method, tokenId: t.token_id, destName: t.dest_name, valueEth: t.value, gasFee: t.gas_fee,
+    status: normalizeTransactionStatus(t.status),
+    details: t.details,
+    isOnChain: Boolean(t.is_on_chain)
   }));
   const reports = (db.prepare('SELECT * FROM reports ORDER BY seq DESC').all() as any[]).map((r) => ({
     id: r.id, platform: r.platform, contact: r.contact, destName: r.dest_name, offeredPrice: r.offered_price,
@@ -161,18 +276,19 @@ api.get('/state', handle((req) => {
 
 /** Frontend melaporkan penolakan form agar tercatat di statistik Pusat Anti-Calo. */
 api.post('/rejections', handle((req) => {
-  const { kind, tokenId, detail } = req.body ?? {};
+  const { kind, tokenId, detail, status: rawStatus } = req.body ?? {};
   const key = STAT_KEY[String(kind)];
   if (!key) throw new ApiError(400, 'BAD_KIND', 'Jenis penolakan tidak dikenal');
   const count = Math.min(1000, Math.max(1, Math.round(Number(req.body?.count) || 1)));
+  const txStatus = rawStatus ? normalizeTransactionStatus(rawStatus) : 'REVERTED';
   return transaction(() => {
     bumpStat(key, count);
-    // Percobaan mark-up dicatat sebagai transaksi REVERTED di buku besar
+    // Percobaan mark-up dicatat sebagai transaksi REVERTED / FAILED di buku besar
     const pass = kind === 'overprice' && tokenId ? getPass(Number(tokenId)) : undefined;
     if (pass) {
       appendLedgerTx({
         from: pass.owner_wallet, method: 'transferName', tokenId: pass.token_id, destName: findDestination(pass.dest_id).name,
-        value: '0 IDRX', gasFee: '0.00021 MATIC', status: 'REVERTED',
+        value: '0 IDRX', gasFee: '0.00021 MATIC', status: txStatus,
         details: `REVERT "AntiCalo": ${String(detail || 'pengalihan melanggar aturan anti-calo').slice(0, 160)}`
       });
     }
@@ -180,15 +296,17 @@ api.post('/rejections', handle((req) => {
   });
 }));
 
-/** Simpan pesanan yang sudah lolos validasi form di frontend: potong saldo & kuota, cetak tiket. */
-api.post('/orders', handle((req) => {
+/** Simpan pesanan dengan validasi penuh di server (verifikasi dompet, idempotency, batas tiket, validasi NIK & 1 NIK = 1 tiket). */
+api.post('/orders', handle(async (req) => {
   const ip = clientIp(req);
   if (!orderLimiter.take(ip)) {
     bumpStat('botsBlocked');
     throw new ApiError(429, 'RATE_LIMITED', `Terlalu banyak pemesanan dari perangkat ini (maks. ${ORDER_LIMIT_PER_MINUTE}/menit).`);
   }
 
-  const { wallet = DEMO_WALLET, destId, visitDate, slotTime, paySymbol } = req.body ?? {};
+  const { wallet = CANONICAL_DEMO_WALLET, destId, visitDate, slotTime, paySymbol, idempotencyKey, onChainTxHash, onChainBlockNumber } = req.body ?? {};
+  const { wallet: verifiedWallet, mode: walletMode } = requireVerifiedWallet(req, wallet);
+
   const dest = findDestination(destId);
   if (!VISIT_DATES.includes(visitDate)) throw new ApiError(400, 'BAD_DATE', 'Tanggal kunjungan tidak tersedia');
   if (!dest.slots.some((s) => s.time === slotTime)) throw new ApiError(400, 'BAD_SLOT', 'Sesi masuk tidak tersedia');
@@ -196,21 +314,99 @@ api.post('/orders', handle((req) => {
   if (!coin) throw new ApiError(400, 'BAD_TOKEN', 'Stablecoin tidak didukung');
   const guests = parseGuests(req.body?.guests);
 
+  if (guests.length > ANTI_CALO_RULES.maxTicketsPerOrder) {
+    bumpStat('botsBlocked');
+    throw new ApiError(400, 'TOO_MANY_TICKETS', `Maksimal ${ANTI_CALO_RULES.maxTicketsPerOrder} tiket per transaksi`);
+  }
+
+  const seenNiks = new Set<string>();
+  for (const g of guests) {
+    if (g.name.length === 0) {
+      throw new ApiError(400, 'INVALID_GUESTS', 'Nama lengkap sesuai KTP wajib diisi');
+    }
+    if (g.name.length < 3) {
+      throw new ApiError(400, 'INVALID_GUESTS', 'Nama lengkap sesuai KTP terlalu pendek (minimal 3 karakter)');
+    }
+    const nikErr = validateNik(g.nik);
+    if (nikErr) {
+      bumpStat('nikRejected');
+      throw new ApiError(400, 'INVALID_GUESTS', nikErr);
+    }
+    if (seenNiks.has(g.nik)) {
+      bumpStat('nikRejected');
+      throw new ApiError(409, 'DUPLICATE_NIK', 'NIK tidak boleh dipakai dua kali dalam satu pesanan');
+    }
+    seenNiks.add(g.nik);
+  }
+
+  const cleanIdempotencyKey = typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim().slice(0, 128) : null;
+  const candidateHash = typeof onChainTxHash === 'string' && /^0x[a-fA-F0-9]{64}$/.test(onChainTxHash.trim()) ? onChainTxHash.trim() : null;
+  let verifiedOnChainHash: string | null = null;
+  let verifiedBlockNum = Number.isInteger(Number(onChainBlockNumber)) && Number(onChainBlockNumber) > 0 ? Number(onChainBlockNumber) : undefined;
+  let ledgerStatus: TransactionStatus = 'SUCCESS';
+
+  if (candidateHash && walletMode === 'signature') {
+    const rpcCheck = await verifyOnChainTxViaRpc(candidateHash);
+    if (rpcCheck.verified) {
+      if (rpcCheck.status === 'REVERTED') {
+        throw new ApiError(400, 'TX_REVERTED', 'Transaksi blockchain ditolak (REVERTED) di Polygon Amoy.');
+      }
+      verifiedOnChainHash = candidateHash;
+      verifiedBlockNum = rpcCheck.blockNumber ?? verifiedBlockNum;
+      ledgerStatus = rpcCheck.status;
+    }
+  }
+  const isOnChain = Boolean(verifiedOnChainHash);
+  const fingerprint = hashNik([verifiedWallet.toLowerCase(), dest.id, visitDate, slotTime, ...guests.map((g) => g.nik)].join('|'));
+
   return transaction(() => {
+    if (cleanIdempotencyKey) {
+      const existingOrder = db.prepare('SELECT order_id FROM orders WHERE idempotency_key = ? LIMIT 1').get(cleanIdempotencyKey) as
+        | { order_id: string }
+        | undefined;
+      if (existingOrder) {
+        bumpStat('botsBlocked');
+        throw new ApiError(409, 'DUPLICATE_ORDER', 'Pesanan ganda ditolak: transaksi ini sedang atau sudah diproses sebelumnya.');
+      }
+    }
+
+    const recentBurst = db
+      .prepare('SELECT order_id FROM orders WHERE request_fingerprint = ? AND created_at > ? LIMIT 1')
+      .get(fingerprint, Date.now() - 5000) as { order_id: string } | undefined;
+    if (recentBurst) {
+      bumpStat('botsBlocked');
+      throw new ApiError(409, 'DUPLICATE_ORDER', 'Permintaan ganda beruntun ditolak. Tunggu beberapa detik sebelum memesan lagi.');
+    }
+
+    const checkExistingPass = db.prepare(
+      "SELECT token_id FROM passes WHERE nik_hash = ? AND dest_id = ? AND visit_date = ? AND status != 'redeemed' LIMIT 1"
+    );
+    for (const g of guests) {
+      const existingPass = checkExistingPass.get(hashNik(g.nik), dest.id, visitDate) as { token_id: number } | undefined;
+      if (existingPass) {
+        bumpStat('nikRejected');
+        throw new ApiError(
+          409,
+          'DUPLICATE_NIK',
+          `Pesanan ditolak: NIK ini sudah memegang tiket aktif (#${existingPass.token_id}) untuk ${dest.shortName} pada ${visitDate}.`
+        );
+      }
+    }
+
     const quota = db.prepare('SELECT remaining FROM quotas WHERE dest_id = ? AND visit_date = ?').get(dest.id, visitDate) as { remaining: number };
     if (!quota || quota.remaining < guests.length) throw new ApiError(409, 'SOLD_OUT', 'Kuota untuk tanggal ini tidak mencukupi');
 
     // Harga dihitung server, bukan dari browser
     const totalIdr = dest.basePrice * guests.length + SERVICE_FEE;
     const tokenAmount = idrToToken(totalIdr, coin);
-    const w = getWallet(wallet);
+    const w = getWallet(verifiedWallet);
     const column = COIN_COLUMN[coin.symbol];
     if (w[column] < tokenAmount) {
       throw new ApiError(402, 'INSUFFICIENT_BALANCE', `Saldo ${coin.symbol} tidak cukup. Butuh ${formatToken(tokenAmount, coin.symbol)}, saldo ${formatToken(w[column], coin.symbol)}.`);
     }
 
-    // Saldo & kuota dipotong
-    db.prepare(`UPDATE wallets SET ${column} = ROUND(${column} - ?, 2) WHERE address = ?`).run(tokenAmount, wallet);
+    // Saldo & kuota dipotong tepat 1 kali
+    db.prepare(`UPDATE wallets SET ${column} = ROUND(${column} - ?, 2) WHERE LOWER(address) = LOWER(?)`).run(tokenAmount, w.address);
     db.prepare('UPDATE quotas SET remaining = remaining - ? WHERE dest_id = ? AND visit_date = ?').run(guests.length, dest.id, visitDate);
 
     const orderId = 'TP-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + crypto.randomInt(1000, 9999);
@@ -218,8 +414,8 @@ api.post('/orders', handle((req) => {
     let nextTokenId = Math.max(maxRow.m ?? 1042, 1042) + 1;
     const perPass = Math.round((tokenAmount / guests.length) * 100) / 100;
     const insertPass = db.prepare(
-      `INSERT INTO passes (token_id, order_id, dest_id, visit_date, slot_time, slot_number, price_paid, status, minted_at, tx_hash, block_number, owner_wallet, holder_name, holder_nik, nik_hash, transfer_count, pay_symbol)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+      `INSERT INTO passes (token_id, order_id, dest_id, visit_date, slot_time, slot_number, price_paid, status, minted_at, tx_hash, block_number, owner_wallet, holder_name, holder_nik, nik_hash, transfer_count, pay_symbol, is_on_chain)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
     );
 
     const tokenIds: number[] = [];
@@ -227,26 +423,31 @@ api.post('/orders', handle((req) => {
     guests.forEach((g, i) => {
       const tokenId = nextTokenId++;
       const { txHash, blockNumber } = appendLedgerTx({
-        from: wallet,
+        from: w.address,
         method: 'mintPass',
         tokenId,
         destName: dest.name,
         value: `${formatToken(perPass, coin.symbol)} (~Rp ${dest.basePrice.toLocaleString('id-ID')})`,
-        gasFee: '0 (Paymaster Balai)',
-        status: 'SUCCESS',
-        details: `Cetak Pass ERC-721 #${tokenId} untuk ${g.name.trim()} (${dest.shortName}), dibayar ${coin.symbol} via transferFrom ke kontrak. Kuota terverifikasi on-chain.`
+        gasFee: isOnChain ? 'Dibayar Wallet (Polygon Amoy)' : '0 (Simulasi Paymaster)',
+        status: ledgerStatus,
+        txHash: i === 0 && verifiedOnChainHash ? verifiedOnChainHash : undefined,
+        blockNumber: verifiedBlockNum,
+        isOnChain,
+        details: isOnChain
+          ? `Cetak Pass ERC-721 #${tokenId} untuk ${g.name} (${dest.shortName}), tercatat on-chain di Polygon Amoy (${ledgerStatus}).`
+          : `Cetak Pass #${tokenId} untuk ${g.name} (${dest.shortName}), dibayar ${coin.symbol} (dicatat di buku besar simulasi lokal).`
       });
       const slotNumber = (dest.id === 'bromo' ? 'Pos Cemoro Lawang · Jalur ' : 'Pintu Masuk · Sesi ') + String.fromCharCode(65 + i) + ` NO.${10 + i}`;
-      insertPass.run(tokenId, orderId, dest.id, visitDate, slotTime, slotNumber, dest.basePrice, nowWib(), txHash, blockNumber, wallet, g.name.trim(), g.nik.trim(), hashNik(g.nik.trim()), coin.symbol);
+      insertPass.run(tokenId, orderId, dest.id, visitDate, slotTime, slotNumber, dest.basePrice, nowWib(), txHash, blockNumber, w.address, g.name, g.nik, hashNik(g.nik), coin.symbol, isOnChain ? 1 : 0);
       tokenIds.push(tokenId);
       lastTx = txHash;
     });
 
     db.prepare(
-      'INSERT INTO orders (order_id, wallet, dest_id, visit_date, ticket_count, total_idr, pay_symbol, pay_amount, tx_hash, ip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(orderId, wallet, dest.id, visitDate, guests.length, totalIdr, coin.symbol, tokenAmount, lastTx, ip, Date.now());
+      'INSERT INTO orders (order_id, wallet, dest_id, visit_date, ticket_count, total_idr, pay_symbol, pay_amount, tx_hash, ip, created_at, idempotency_key, request_fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(orderId, w.address, dest.id, visitDate, guests.length, totalIdr, coin.symbol, tokenAmount, lastTx, ip, Date.now(), cleanIdempotencyKey, fingerprint);
 
-    return { orderId, tokenIds, txHash: lastTx, totalIdr, tokenAmount, paySymbol: coin.symbol };
+    return { orderId, tokenIds, txHash: lastTx, totalIdr, tokenAmount, paySymbol: coin.symbol, isOnChain };
   });
 }));
 
@@ -260,23 +461,84 @@ api.get('/passes/:id/qr', handle((req) => {
 
 api.post('/passes/:id/transfer', handle((req) => {
   const tokenId = Number(req.params.id);
-  const { wallet = DEMO_WALLET, name, nik } = req.body ?? {};
-  const price = Number(req.body?.price) || 0;
+  const { wallet = CANONICAL_DEMO_WALLET, name, nik } = req.body ?? {};
+  const { wallet: verifiedWallet } = requireVerifiedWallet(req, wallet);
+
+  const rawPriceInput = req.body?.price;
+  const parsedPrice = rawPriceInput === undefined || rawPriceInput === null || rawPriceInput === '' ? 0 : Number(rawPriceInput);
+  const cleanName = String(name ?? '').trim();
+  const cleanNik = String(nik ?? '').trim();
 
   return transaction(() => {
     const pass = getPass(tokenId);
     if (!pass) throw new ApiError(404, 'NOT_FOUND', 'Tiket tidak ditemukan');
-    if (pass.owner_wallet !== wallet) throw new ApiError(403, 'NOT_OWNER', 'Bukan pemilik tiket');
+    if (pass.owner_wallet.toLowerCase() !== verifiedWallet.toLowerCase()) {
+      throw new ApiError(403, 'NOT_OWNER', 'Bukan pemilik tiket yang terverifikasi');
+    }
     if (pass.status === 'redeemed') throw new ApiError(409, 'REDEEMED', 'Tiket sudah dipakai');
     const dest = findDestination(pass.dest_id);
 
+    if (pass.transfer_count >= ANTI_CALO_RULES.maxTransfersPerTicket) {
+      bumpStat('overpriceReverted');
+      appendLedgerTx({
+        from: verifiedWallet, method: 'transferName', tokenId, destName: dest.name, value: '0 IDRX',
+        gasFee: '0 (Simulasi Paymaster)', status: 'REVERTED',
+        details: `REVERT "AntiCalo": batas pengalihan nama ${ANTI_CALO_RULES.maxTransfersPerTicket}x untuk token #${tokenId} telah tercapai.`
+      });
+      throw new ApiError(409, 'TRANSFER_LIMIT', `Tiket hanya boleh dialihkan ${ANTI_CALO_RULES.maxTransfersPerTicket} kali`);
+    }
+
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      bumpStat('overpriceReverted');
+      appendLedgerTx({
+        from: verifiedWallet, method: 'transferName', tokenId, destName: dest.name, value: '0 IDRX',
+        gasFee: '0 (Simulasi Paymaster)', status: 'REVERTED',
+        details: `REVERT "AntiCalo": harga pengalihan tidak valid (${String(rawPriceInput)}) dan tidak boleh negatif.`
+      });
+      throw new ApiError(400, 'BAD_PRICE', 'Harga pengalihan tidak valid dan tidak boleh negatif.');
+    }
+
+    const price = Math.round(parsedPrice);
+    const maxPrice = Math.round(pass.price_paid * (1 + ANTI_CALO_RULES.maxResaleMarkupPercent / 100));
+    if (price > maxPrice) {
+      bumpStat('overpriceReverted');
+      appendLedgerTx({
+        from: verifiedWallet, method: 'transferName', tokenId, destName: dest.name, value: formatToken(price, 'IDRX'),
+        gasFee: '0 (Simulasi Paymaster)', status: 'REVERTED',
+        details: `REVERT "AntiCalo": harga pengalihan Rp ${price.toLocaleString('id-ID')} melebihi harga beli asli Rp ${maxPrice.toLocaleString('id-ID')}.`
+      });
+      throw new ApiError(403, 'OVERPRICE', `DITOLAK: harga Rp ${price.toLocaleString('id-ID')} melebihi harga beli asli (Rp ${maxPrice.toLocaleString('id-ID')}).`);
+    }
+    if (cleanName.length === 0) {
+      throw new ApiError(400, 'BAD_NAME', 'Nama lengkap penerima sesuai KTP wajib diisi');
+    }
+    if (cleanName.length < 3) {
+      throw new ApiError(400, 'BAD_NAME', 'Nama lengkap penerima terlalu pendek (minimal 3 karakter)');
+    }
+    const nikErr = validateNik(cleanNik);
+    if (nikErr) {
+      bumpStat('nikRejected');
+      throw new ApiError(400, 'INVALID_NIK', nikErr);
+    }
+    const newNikHash = hashNik(cleanNik);
+    if (newNikHash === pass.nik_hash) {
+      throw new ApiError(409, 'SAME_NIK', 'NIK penerima sama dengan pemegang tiket saat ini');
+    }
+    const duplicate = db.prepare(
+      "SELECT token_id FROM passes WHERE nik_hash = ? AND dest_id = ? AND visit_date = ? AND status != 'redeemed' AND token_id != ? LIMIT 1"
+    ).get(newNikHash, pass.dest_id, pass.visit_date, tokenId) as { token_id: number } | undefined;
+    if (duplicate) {
+      bumpStat('nikRejected');
+      throw new ApiError(409, 'DUPLICATE_NIK', 'NIK penerima sudah memegang tiket aktif untuk destinasi & tanggal yang sama.');
+    }
+
     appendLedgerTx({
-      from: wallet, method: 'transferName', tokenId, destName: dest.name, value: formatToken(price, 'IDRX'),
-      gasFee: '0 (Paymaster Balai)', status: 'SUCCESS',
-      details: `Pengalihan nama resmi token #${tokenId} ke ${String(name).trim()} seharga Rp ${price.toLocaleString('id-ID')} (≤ harga beli asli, pengalihan ${pass.transfer_count + 1}/${ANTI_CALO_RULES.maxTransfersPerTicket}).`
+      from: verifiedWallet, method: 'transferName', tokenId, destName: dest.name, value: formatToken(price, 'IDRX'),
+      gasFee: '0 (Simulasi Paymaster)', status: 'SUCCESS',
+      details: `Pengalihan nama resmi token #${tokenId} ke ${cleanName} seharga Rp ${price.toLocaleString('id-ID')} (≤ harga beli asli, pengalihan ${pass.transfer_count + 1}/${ANTI_CALO_RULES.maxTransfersPerTicket}).`
     });
     db.prepare('UPDATE passes SET holder_name = ?, holder_nik = ?, nik_hash = ?, transfer_count = transfer_count + 1 WHERE token_id = ?').run(
-      String(name).trim(), String(nik).trim(), hashNik(String(nik).trim()), tokenId
+      cleanName, cleanNik, newNikHash, tokenId
     );
     return { ok: true };
   });
@@ -341,9 +603,10 @@ api.post('/reports', handle((req) => {
 }));
 
 api.post('/wallets/:address/faucet', handle((req) => {
-  getWallet(req.params.address);
-  db.prepare('UPDATE wallets SET matic = matic + 5, idrx = idrx + ?, usdc = usdc + ?, usdt = usdt + ? WHERE address = ?').run(
-    FAUCET_AMOUNTS.IDRX, FAUCET_AMOUNTS.USDC, FAUCET_AMOUNTS.USDT, req.params.address
+  const { wallet } = requireVerifiedWallet(req, req.params.address);
+  getWallet(wallet);
+  db.prepare('UPDATE wallets SET matic = matic + 5, idrx = idrx + ?, usdc = usdc + ?, usdt = usdt + ? WHERE LOWER(address) = LOWER(?)').run(
+    FAUCET_AMOUNTS.IDRX, FAUCET_AMOUNTS.USDC, FAUCET_AMOUNTS.USDT, wallet
   );
   return { ok: true };
 }));
