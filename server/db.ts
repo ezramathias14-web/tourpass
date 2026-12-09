@@ -122,6 +122,10 @@ ensureColumn('orders', 'idempotency_key', 'TEXT');
 ensureColumn('orders', 'request_fingerprint', 'TEXT');
 ensureColumn('passes', 'is_on_chain', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('transactions', 'is_on_chain', 'INTEGER NOT NULL DEFAULT 0');
+// Mode on-chain: token ID di kontrak TourPassNFTV2 & listing jual-ulang resmi
+ensureColumn('passes', 'chain_token_id', 'INTEGER');
+ensureColumn('passes', 'list_price_idr', 'INTEGER');
+ensureColumn('passes', 'list_price_onchain', 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_idempotency ON orders (idempotency_key) WHERE idempotency_key IS NOT NULL;');
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_fingerprint ON orders (request_fingerprint, created_at);');
 

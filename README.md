@@ -50,7 +50,21 @@ FAUCET_TO=0xDompetPenguji npm run faucet:amoy         # kirim mUSDC uji ke dompe
 Lalu isi `.env` di root (lihat `.env.example`): `VITE_TOURPASS_MODE=onchain`, `VITE_TOURPASS_CONTRACT_ADDRESS`, `VITE_TOURPASS_MOCK_USDC_ADDRESS`, dan `NIK_SALT`. Penguji butuh sedikit POL uji (faucet Polygon Amoy) untuk gas.
 Jika data destinasi/tanggal/harga berubah, jalankan `npm run onchain:slots` lalu `npm run slots:amoy` lagi.
 
-Belum on-chain (masih simulasi): pemindaian gerbang (`redeemTicket`), pengalihan nama (`transferName`) dan resale. MockUSDC adalah token uji tanpa nilai uang, dan kontrak belum diaudit.
+Setelah tiket terbit, alur lain juga berjalan di kontrak (semua diverifikasi server dari receipt Amoy, dan setiap hash hanya bisa dipakai sekali):
+
+| Alur | Di aplikasi | Di smart contract |
+| --- | --- | --- |
+| Penukaran di loket | Server cek QR dinamis + KTP, lalu memberi izin sekali pakai (5 menit) | Dompet petugas memanggil `redeemTicket`; server baru menandai tiket terpakai setelah event `PassRedeemed` |
+| Pengalihan nama (gratis) | Modal Alihkan → "Alihkan nama", opsional ke dompet lain | `transferName` dengan komitmen NIK penerima; NFT pindah ke dompet tujuan |
+| Jual-ulang resmi | Modal Alihkan → "Jual-ulang resmi"; pembeli memakai **Bursa Jual-Ulang Resmi** di tab Tiket Saya | `listForResale` (maks. harga beli asli), `cancelResale`, `buyResale` (95% ke penjual, 5% dana konservasi) |
+
+Tiket on-chain tidak bisa lagi ditukar, dialihkan, atau dijual lewat jalur simulasi. Dompet petugas loket harus diizinkan dulu oleh admin:
+
+```bash
+GATEKEEPER_ADDRESS=0xDompetPetugas SLOT_DESTINATIONS=bromo npm --prefix blockchain run gatekeeper:amoy
+```
+
+Mode on-chain membutuhkan backend Express (tidak aktif pada `build:static`). MockUSDC adalah token uji tanpa nilai uang, dan kontrak belum diaudit.
 
 ## Menjalankan
 

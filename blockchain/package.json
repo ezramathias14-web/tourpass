@@ -13,7 +13,9 @@
     "slots:local": "hardhat run scripts/configure-slots.ts --network localhost",
     "faucet:amoy": "hardhat run scripts/faucet.ts --network amoy",
     "faucet:local": "hardhat run scripts/faucet.ts --network localhost",
-    "node": "hardhat node"
+    "node": "hardhat node",
+    "gatekeeper:amoy": "hardhat run scripts/gatekeeper.ts --network amoy",
+    "gatekeeper:local": "hardhat run scripts/gatekeeper.ts --network localhost"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",

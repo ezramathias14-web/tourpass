@@ -69,9 +69,16 @@ VITE_TOURPASS_MOCK_USDC_ADDRESS=0x...
 ```
 
 Keep `VITE_TOURPASS_MODE` unset (or set it to `demo`) to retain the existing SQLite
-simulation. In on-chain mode, Checkout with MetaMask approves mUSDC, calls `mintPasses`,
-and the server verifies the receipt (sender, contract, `PassMinted` count) before
-recording the order. Gatekeeper redeem, name transfer and resale are still simulated.
+simulation. In on-chain mode every ticket action goes through the contract and the
+server verifies the Amoy receipt (sender, contract, decoded event and call input)
+before updating SQLite:
+
+- Checkout: `approve` + `mintPasses` (identity commitments must match the order's NIKs).
+- Gate: server checks QR + KTP and issues a one-time permit; the gatekeeper wallet calls
+  `redeemTicket`. Authorize gatekeepers with `GATEKEEPER_ADDRESS=0x... npm run gatekeeper:amoy`.
+- Name transfer: `transferName` with the recipient's commitment (free; paid transfers use resale).
+- Resale: `listForResale` / `cancelResale` by the owner, `buyResale` by the buyer from the
+  in-app Official Resale Market.
 
 ## Contract flow
 
@@ -96,8 +103,9 @@ to self-assert a verified identity.
 - `MockUSDC` is not real USDC and has no monetary value.
 - The sample contract is for testnet demonstration and has not received an
   independent security audit.
-- Only checkout/mint is on-chain; the gatekeeper, name-transfer and resale UIs still use
-  the SQLite simulation.
+- SQLite remains an index/cache of on-chain state; it is updated only from verified receipts
+  sent by the app. There is no background event indexer yet, so actions done directly on the
+  contract (outside the app) are not reflected in SQLite.
 - Identity commitments are `sha256(NIK_SALT:onchain-v2:NIK)` issued by the server; set a
   strong secret `NIK_SALT` in production.
 - Resale requires the buyer to approve MockUSDC before `buyResale`.

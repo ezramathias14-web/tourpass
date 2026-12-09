@@ -13,12 +13,15 @@ import {
 import { sound } from '../utils/sound';
 
 import { maskNik } from '../data/antiCalo';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
+import { Web3ActionError } from '../utils/web3';
+import { ONCHAIN_ENABLED, redeemTicketOnchain } from '../utils/tourPassOnchain';
 
 interface Props {
   passes: SmartPass[];
   destinations: Destination[];
   onScanned: () => void; // muat ulang data setelah server memproses pemindaian
+  walletMode?: 'demo' | 'metamask'; // mode on-chain: dompet MetaMask petugas mengirim redeemTicket
 }
 
 interface ScanLog {
@@ -31,7 +34,8 @@ interface ScanLog {
   txHash?: string;
 }
 
-export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onScanned }) => {
+export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onScanned, walletMode = 'demo' }) => {
+  const useOnchain = ONCHAIN_ENABLED && walletMode === 'metamask';
   const [selectedTokenId, setSelectedTokenId] = useState<number>(passes[0]?.tokenId || 1042);
   const [scanResult, setScanResult] = useState<{
     status: 'valid' | 'replay' | 'stale' | 'mismatch';
@@ -74,7 +78,30 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
       const fresh = await api.getQr(currentPass.tokenId);
       const code = scenario === 'stale' ? 'SEC-' + Math.random().toString(16).slice(2, 10).toUpperCase() : fresh.code;
       const ktpNik = scenario === 'mismatch' ? '3174' + String(Date.now()).slice(-6) + '010001' : currentPass.holderNik;
-      const result = await api.scanGate({ tokenId: currentPass.tokenId, code, ktpNik });
+      let result = await api.scanGate({ tokenId: currentPass.tokenId, code, ktpNik, precheck: useOnchain });
+
+      // Tiket on-chain: QR & KTP sudah lolos di server → petugas menandatangani redeemTicket di MetaMask
+      if (result.status === 'onchain_ready' && result.permit && result.chainTokenId) {
+        const redeem = await redeemTicketOnchain({
+          chainTokenId: result.chainTokenId,
+          destinationId: currentPass.destId,
+          visitDate: currentPass.visitDate,
+          slotTime: currentPass.slotTime
+        });
+        result = await api.scanGate({ tokenId: currentPass.tokenId, permit: result.permit, onChainTxHash: redeem.txHash });
+      }
+
+      if (result.status === 'onchain_required' || result.status === 'onchain_ready') {
+        sound.warning();
+        setScanResult({
+          status: 'stale',
+          title: 'TIKET ON-CHAIN — BUTUH DOMPET PETUGAS',
+          details: 'QR & KTP cocok, tetapi tiket ini tercetak di Polygon Amoy. Hubungkan MetaMask petugas loket (mode on-chain) agar redeemTicket dicatat di blockchain.',
+          visitor: `Token ID #${currentPass.tokenId} · Token on-chain #${currentPass.chainTokenId ?? '-'}`,
+          seat: currentPass.slotNumber
+        });
+        return;
+      }
       const ticketCode = `TP-2026-BRM-${currentPass.tokenId}`;
 
       if (result.status === 'valid') {
@@ -85,7 +112,7 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
             ? 'TIKET SAH — MASUK DIIZINKAN (TERVERIFIKASI ON-CHAIN)'
             : 'TIKET SAH — MASUK DIIZINKAN (TERVERIFIKASI)',
           details: `Wisatawan: ${currentPass.holderName} · ${currentDest.shortName} · QR HMAC & KTP cocok · redeemTicket() tercatat di ${currentPass.isOnChain ? 'Polygon Amoy' : 'riwayat simulasi lokal'}`,
-          visitor: `Kode: ${ticketCode} · Ref: ${result.txHash?.slice(0, 10)}... · Blok #${result.blockNumber}`,
+          visitor: `Kode: ${ticketCode} · ${result.isOnChain ? 'Tx Amoy' : 'Ref'}: ${result.txHash?.slice(0, 10)}... · Blok #${result.blockNumber}`,
           seat: currentPass.slotNumber,
           txHash: result.txHash
         });
@@ -118,7 +145,7 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
         });
       }
 
-      const status = result.status === 'not_found' ? 'stale' : result.status;
+      const status = result.status === 'not_found' ? 'stale' : (result.status as ScanLog['status']);
       const messages: Record<string, string> = {
         valid: `redeemTicket(#${currentPass.tokenId}) sukses di Blok #${result.blockNumber}`,
         replay: `Ditolak: double-spend (#${currentPass.tokenId})`,
@@ -138,12 +165,13 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
         ...prev
       ]);
       onScanned();
-    } catch {
+    } catch (err) {
       sound.error();
+      const isChainError = err instanceof Web3ActionError || err instanceof ApiError;
       setScanResult({
         status: 'stale',
-        title: 'SERVER TIDAK DAPAT DIHUBUNGI',
-        details: 'Pemindaian tidak dapat diverifikasi. Coba lagi.',
+        title: err instanceof Web3ActionError ? 'REDEEM ON-CHAIN GAGAL' : isChainError ? 'PEMINDAIAN DITOLAK SERVER' : 'SERVER TIDAK DAPAT DIHUBUNGI',
+        details: isChainError ? (err as Error).message : 'Pemindaian tidak dapat diverifikasi. Coba lagi.',
         visitor: '-',
         seat: currentPass.slotNumber
       });
@@ -163,14 +191,16 @@ export const GatekeeperScanner: React.FC<Props> = ({ passes, destinations, onSca
               Pos Pemeriksaan Petugas: Gerbang 01 {currentDest.shortName}
             </span>
             <span className="text-[11px] text-emerald-200 font-mono">
-              Verifikasi QR Dinamis (HMAC) + KTP · Mode Simulasi Lokal (Siap Kontrak Polygon Amoy)
+              {useOnchain
+                ? 'Verifikasi QR Dinamis (HMAC) + KTP · redeemTicket on-chain di Polygon Amoy (MetaMask petugas)'
+                : 'Verifikasi QR Dinamis (HMAC) + KTP · Mode Simulasi Lokal (Siap Kontrak Polygon Amoy)'}
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <span className="px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-mono text-emerald-300">
-            Rancangan Kontrak: TourPassNFT.sol
+            {useOnchain ? 'Kontrak: TourPassNFTV2 (Amoy)' : 'Rancangan Kontrak: TourPassNFT.sol'}
           </span>
         </div>
       </div>

@@ -404,4 +404,7 @@ export interface SmartPass {
   refreshedAt: number;
   transferCount?: number; // Berapa kali tiket sudah dialihkan nama (maks. ANTI_CALO_RULES.maxTransfersPerTicket)
   isOnChain?: boolean; // true hanya jika benar-benar dicetak ke jaringan blockchain publik
+  chainTokenId?: number | null; // Token ID di kontrak TourPassNFTV2 (mode on-chain)
+  listPriceOnchain?: string | null; // Harga jual-ulang resmi on-chain, mis. "9,24 mUSDC"
+  listPriceUnits?: string | null; // Harga jual-ulang dalam satuan terkecil mUSDC (hanya di daftar bursa)
 }

@@ -111,4 +111,34 @@ describe("TourPassNFTV2", function () {
     expect(minted.length).to.equal(2);
     expect(await mock.balanceOf(await pass.conservationTreasury())).to.equal(plan.price * 2n);
   });
+
+  it("resells at or below original price: buyer pays, seller gets 95%, treasury 5%", async function () {
+    const { owner, buyer, guest, mock, pass, slotKey } = await fixture();
+    const c1 = ethers.keccak256(ethers.toUtf8Bytes("seller-identity"));
+    const c2 = ethers.keccak256(ethers.toUtf8Bytes("buyer-identity"));
+    await pass.connect(buyer).mintPasses(slotKey, [buyer.address], [c1], ["data:1"]);
+    await expect(pass.connect(buyer).listForResale(1, 25_000_001n)).to.be.revertedWith("Resale price exceeds original");
+    await pass.connect(buyer).listForResale(1, 20_000_000n);
+
+    await mock.faucet(guest.address, 20_000_000n);
+    await mock.connect(guest).approve(await pass.getAddress(), 20_000_000n);
+    const sellerBefore = await mock.balanceOf(buyer.address);
+    const treasuryBefore = await mock.balanceOf(owner.address);
+    await expect(pass.connect(guest).buyResale(1, c2)).to.emit(pass, "PassResold").withArgs(1, buyer.address, guest.address, 20_000_000n);
+    expect(await pass.ownerOf(1)).to.equal(guest.address);
+    expect((await mock.balanceOf(buyer.address)) - sellerBefore).to.equal(19_000_000n);
+    expect((await mock.balanceOf(owner.address)) - treasuryBefore).to.equal(1_000_000n);
+    // Satu kali pindah tangan: tidak bisa dijual atau dialihkan lagi
+    await expect(pass.connect(guest).listForResale(1, 1n)).to.be.revertedWith("Transfer limit reached");
+  });
+
+  it("cancelled listings cannot be bought", async function () {
+    const { buyer, guest, mock, pass, slotKey } = await fixture();
+    await pass.connect(buyer).mintPasses(slotKey, [buyer.address], [ethers.keccak256(ethers.toUtf8Bytes("x"))], ["data:1"]);
+    await pass.connect(buyer).listForResale(1, 10_000_000n);
+    await pass.connect(buyer).cancelResale(1);
+    await mock.faucet(guest.address, 10_000_000n);
+    await mock.connect(guest).approve(await pass.getAddress(), 10_000_000n);
+    await expect(pass.connect(guest).buyResale(1, ethers.keccak256(ethers.toUtf8Bytes("y")))).to.be.revertedWith("Not listed");
+  });
 });

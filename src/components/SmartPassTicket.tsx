@@ -138,7 +138,13 @@ export const SmartPassTicket: React.FC<Props> = ({
               </span>
               <span className={`text-[10px] font-semibold block ${pass.isOnChain ? 'text-purple-700' : 'text-amber-700'}`}>
                 {pass.isOnChain ? `${pass.network || 'Polygon Amoy'} (On-Chain)` : 'Simulasi Lokal (Off-Chain SQLite)'}
+                {pass.chainTokenId ? ` · token kontrak #${pass.chainTokenId}` : ''}
               </span>
+              {pass.listPriceOnchain && (
+                <span className="mt-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  Dijual di bursa resmi · {pass.listPriceOnchain}
+                </span>
+              )}
             </div>
 
             <div>

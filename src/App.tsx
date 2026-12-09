@@ -10,6 +10,8 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { SmartPassTicket } from './components/SmartPassTicket';
 import { ResaleModal } from './components/ResaleModal';
 import { GatekeeperScanner } from './components/GatekeeperScanner';
+import { ResaleMarket } from './components/ResaleMarket';
+import { ONCHAIN_ENABLED } from './utils/tourPassOnchain';
 import { OrdersHistoryModal } from './components/OrdersHistoryModal';
 import { GateQRModal } from './components/GateQRModal';
 import { BrandLogo } from './components/BrandLogo';
@@ -98,6 +100,7 @@ export default function App() {
   const [gateModalPass, setGateModalPass] = useState<SmartPass | null>(null);
   const [transferToast, setTransferToast] = useState<string | null>(null);
 
+  const [dataVersion, setDataVersion] = useState(0); // naik setiap data dimuat ulang (dipakai bursa jual-ulang)
   const showToast = (message: string, ms = 4000) => {
     setTransferToast(message);
     setTimeout(() => setTransferToast(null), ms);
@@ -117,6 +120,7 @@ export default function App() {
       setAntiCaloStats(s.stats);
       setScalperReports(s.reports);
       setStableBalances(s.wallet.balances);
+      setDataVersion((v) => v + 1);
       if (walletMode === 'metamask') {
         const pol = await fetchNativePolBalance(walletAddress);
         setBalanceMatic(pol);
@@ -648,6 +652,21 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            {ONCHAIN_ENABLED && (
+              <div className="mt-6">
+                <ResaleMarket
+                  destinations={DESTINATIONS}
+                  walletAddress={walletAddress}
+                  walletMode={walletMode}
+                  refreshKey={dataVersion}
+                  onPurchased={async (message) => {
+                    await refresh();
+                    showToast(message, 6000);
+                  }}
+                />
+              </div>
+            )}
           </motion.div>
         )}
 
@@ -691,6 +710,7 @@ export default function App() {
               passes={passes}
               destinations={destinations}
               onScanned={refresh}
+              walletMode={walletMode}
             />
           </motion.div>
         )}
@@ -794,6 +814,13 @@ export default function App() {
           onClose={() => setResalePass(null)}
           onConfirmTransfer={handleConfirmTransfer}
           onRejected={refresh}
+          walletAddress={walletAddress}
+          walletMode={walletMode}
+          onOnchainDone={async (message) => {
+            await refresh();
+            setResalePass(null);
+            showToast(message);
+          }}
         />
       )}
 

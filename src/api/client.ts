@@ -97,7 +97,10 @@ export interface AppState {
 export type GuestPayload = { name: string; nik: string };
 
 export type GateScanResult = {
-  status: 'valid' | 'replay' | 'stale' | 'mismatch' | 'not_found';
+  status: 'valid' | 'replay' | 'stale' | 'mismatch' | 'not_found' | 'onchain_ready' | 'onchain_required';
+  permit?: string;
+  chainTokenId?: number;
+  isOnChain?: boolean;
   pass?: SmartPass;
   txHash?: string;
   blockNumber?: number;
@@ -166,15 +169,46 @@ export const api = {
 
   getQr: (tokenId: number) => request<{ code: string; expiresInMs: number }>('GET', `/passes/${tokenId}/qr`),
 
-  transferPass: async (tokenId: number, body: { wallet: string; name: string; nik: string; price: number }) => {
+  transferPass: async (
+    tokenId: number,
+    body: { wallet: string; name: string; nik: string; price: number; precheck?: boolean; onChainTxHash?: string }
+  ) => {
     await ensureDemoAuthIfNeeded(body.wallet);
-    return request<{ ok: true }>('POST', `/passes/${tokenId}/transfer`, body);
+    return request<{ ok: true; onchain?: boolean; chainTokenId?: number; commitment?: string; txHash?: string }>(
+      'POST',
+      `/passes/${tokenId}/transfer`,
+      body
+    );
   },
+
+  /** Bursa jual-ulang resmi on-chain (listForResale / cancelResale / buyResale). */
+  listPass: (tokenId: number, body: { wallet: string; priceIdr: number; precheck?: boolean; onChainTxHash?: string }) =>
+    request<{ ok: true; chainTokenId?: number; priceUnits?: string; priceText?: string; pass?: SmartPass }>(
+      'POST',
+      `/passes/${tokenId}/list`,
+      body
+    ),
+
+  unlistPass: (tokenId: number, body: { wallet: string; onChainTxHash: string }) =>
+    request<{ ok: true }>('POST', `/passes/${tokenId}/unlist`, body),
+
+  getResaleListings: () => request<{ listings: SmartPass[] }>('GET', '/resale/listings'),
+
+  buyResalePass: (
+    tokenId: number,
+    body: { wallet: string; name: string; nik: string; precheck?: boolean; onChainTxHash?: string }
+  ) =>
+    request<{ ok: true; chainTokenId?: number; commitment?: string; priceUnits?: string; priceText?: string; txHash?: string }>(
+      'POST',
+      `/passes/${tokenId}/buy`,
+      body
+    ),
 
   verifyTicket: (code: string) =>
     request<{ found: boolean; pass?: SmartPass }>('GET', `/verify/${encodeURIComponent(code.trim() || '-')}`),
 
-  scanGate: (body: { tokenId: number; code: string; ktpNik: string }) => request<GateScanResult>('POST', '/gate/scan', body),
+  scanGate: (body: { tokenId: number; code?: string; ktpNik?: string; precheck?: boolean; permit?: string; onChainTxHash?: string }) =>
+    request<GateScanResult>('POST', '/gate/scan', body),
 
   submitReport: (report: Omit<ScalperReport, 'id' | 'reportedAt' | 'status'>) => request<{ id: string }>('POST', '/reports', report),
 
