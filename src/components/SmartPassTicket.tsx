@@ -87,7 +87,7 @@ export const SmartPassTicket: React.FC<Props> = ({
         <div className="bg-[#244436] p-6 text-white relative">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <BrandLogo size={26} />
+              <BrandLogo size={26} onDark />
               <span className="font-bold text-base tracking-tight">E-Tiket Masuk Resmi</span>
             </div>
             <div className="flex items-center gap-1 text-[11px] font-semibold bg-white/15 px-2.5 py-0.5 rounded-full text-emerald-200">

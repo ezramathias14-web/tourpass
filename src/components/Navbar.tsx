@@ -64,7 +64,7 @@ export const Navbar: React.FC<Props> = ({
             }}
             className="flex items-center gap-2 cursor-pointer focus:outline-none group text-left"
           >
-            <BrandLogo size={34} showText={true} />
+            <BrandLogo size={34} showText={true} imgClassName="h-[27px] w-auto sm:h-[34px]" />
           </button>
 
           {/* Center: Buyer Navigation Links (separated from officer gate scanner) */}
