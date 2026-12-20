@@ -423,6 +423,14 @@ export const ArchipelagoMap: React.FC<Props> = ({
                   mapType={mapType}
                   resetKey={resetKey}
                   onSelect={handleSelectPin}
+                  onDetail={(dest) => {
+                    sound.tap();
+                    onSelectDestination(dest);
+                  }}
+                  onBook={(dest) => {
+                    sound.mint();
+                    onBookDestination(dest);
+                  }}
                 />
               </Suspense>
             </div>

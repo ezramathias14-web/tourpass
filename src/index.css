@@ -106,3 +106,24 @@
 .card-warm:hover {
   box-shadow: 0 10px 30px -4px rgba(28, 36, 32, 0.08);
 }
+
+/* Kartu foto & harga pada pin peta (RealMap) */
+.tourpass-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+.tourpass-popup .leaflet-popup-content {
+  margin: 0;
+  line-height: 1.4;
+}
+.tourpass-popup.leaflet-popup a.leaflet-popup-close-button {
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  line-height: 24px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.92);
+  color: #1b382b;
+}

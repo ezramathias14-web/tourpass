@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Destination } from '../data/destinations';
@@ -9,6 +10,8 @@ interface Props {
   mapType: 'hybrid' | 'roadmap';
   resetKey: number; // naik setiap tombol Reset ditekan
   onSelect: (dest: Destination) => void;
+  onDetail: (dest: Destination) => void;
+  onBook: (dest: Destination) => void;
 }
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
@@ -42,11 +45,14 @@ const pinIcon = (selected: boolean) => {
 };
 
 /** Peta dunia nyata (Leaflet): jalan OpenStreetMap atau citra satelit Esri, tanpa API key. */
-export const RealMap: React.FC<Props> = ({ destinations, selectedId, mapType, resetKey, onSelect }) => {
+export const RealMap: React.FC<Props> = ({ destinations, selectedId, mapType, resetKey, onSelect, onDetail, onBook }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const [openId, setOpenId] = useState<string | null>(null); // pin yang kartunya terbuka
+  const [popupEl, setPopupEl] = useState<HTMLDivElement | null>(null);
+  const openDest = destinations.find((d) => d.id === openId);
   const idsKey = destinations.map((d) => d.id).join(',');
   const viewKey = `${idsKey}|${resetKey}`;
 
@@ -77,12 +83,43 @@ export const RealMap: React.FC<Props> = ({ destinations, selectedId, mapType, re
 
   // Filter pulau atau Reset: tampilkan semua pin yang terlihat
   useEffect(() => {
+    setOpenId(null);
     if (!mapRef.current || destinations.length === 0) return;
     mapRef.current.fitBounds(L.latLngBounds(destinations.map((d) => [d.lat, d.lng])), {
       padding: [50, 60],
       maxZoom: 10
     });
   }, [viewKey]);
+
+  // Kartu foto & harga di atas pin; isinya dirender React lewat portal
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !openDest) return;
+    const el = document.createElement('div');
+    const popup = L.popup({
+      className: 'tourpass-popup',
+      offset: [0, -38],
+      minWidth: 216,
+      maxWidth: 216,
+      autoPan: false // posisi sudah diatur saat pin diklik
+    })
+      .setLatLng([openDest.lat, openDest.lng])
+      .setContent(el)
+      .openOn(map);
+    const handleRemove = () => setOpenId(null);
+    popup.on('remove', handleRemove);
+    setPopupEl(el);
+    return () => {
+      popup.off('remove', handleRemove);
+      popup.remove();
+      setPopupEl(null);
+    };
+  }, [openDest?.id]);
+
+  // Isi kartu masuk setelah popup dibuat, jadi hitung ulang posisinya
+  useEffect(() => {
+    if (popupEl) mapRef.current?.eachLayer((layer) => layer instanceof L.Popup && layer.update());
+  }, [popupEl]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -95,22 +132,75 @@ export const RealMap: React.FC<Props> = ({ destinations, selectedId, mapType, re
         ? dest.shortName
         : `${dest.shortName} · Rp ${dest.basePrice.toLocaleString('id-ID')} · sisa ${dest.remainingQuota} tiket`;
       label.style.fontWeight = '600';
-      L.marker([dest.lat, dest.lng], {
+      const marker = L.marker([dest.lat, dest.lng], {
         icon: pinIcon(selected),
         zIndexOffset: selected ? 1000 : 0
       })
         .on('add', (e) => (e.target as L.Marker).getElement()?.setAttribute('aria-label', dest.shortName))
-        .bindTooltip(label, { direction: 'top', permanent: selected })
         .on('click', () => {
           onSelectRef.current(dest);
-          map.flyTo([dest.lat, dest.lng], Math.max(map.getZoom(), 11), { duration: 1.2 });
-        })
-        .addTo(markers);
+          setOpenId(dest.id);
+          // Pin diletakkan di bawah tengah peta supaya kartunya muat di atasnya
+          const zoom = Math.max(map.getZoom(), 11);
+          const center = map.unproject(map.project([dest.lat, dest.lng], zoom).subtract([0, 130]), zoom);
+          map.flyTo(center, zoom, { duration: 1.2 });
+        });
+      if (dest.id !== openId) marker.bindTooltip(label, { direction: 'top', permanent: selected });
+      marker.addTo(markers);
     });
     return () => {
       markers.remove();
     };
-  }, [destinations, selectedId]);
+  }, [destinations, selectedId, openId]);
 
-  return <div ref={boxRef} className="h-full w-full" role="region" aria-label="Peta lokasi destinasi wisata" />;
+  return (
+    <>
+      <div ref={boxRef} className="h-full w-full" role="region" aria-label="Peta lokasi destinasi wisata" />
+      {popupEl &&
+        openDest &&
+        createPortal(
+          <div className="font-sans text-slate-800">
+            <button
+              type="button"
+              onClick={() => onDetail(openDest)}
+              className="relative block h-28 w-full cursor-pointer overflow-hidden bg-slate-200"
+              aria-label={`Lihat detail ${openDest.shortName}`}
+            >
+              <img src={openDest.imageUrl} alt={openDest.name} className="h-full w-full object-cover" />
+              <span className="absolute bottom-2 left-2 rounded-md bg-emerald-800 px-2 py-0.5 text-[10px] font-bold text-white">
+                {openDest.categoryLabel}
+              </span>
+            </button>
+            <div className="p-3">
+              <div className="truncate text-sm font-bold text-slate-900">{openDest.shortName}</div>
+              <div className="truncate text-[11px] text-slate-500">{openDest.location}</div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="font-mono text-sm font-bold text-slate-900">
+                  Rp {openDest.basePrice.toLocaleString('id-ID')}
+                  <span className="text-[10px] font-normal text-slate-500"> /org</span>
+                </span>
+                <span className="text-[10px] font-bold text-emerald-800">Sisa {openDest.remainingQuota}</span>
+              </div>
+              <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onDetail(openDest)}
+                  className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Detail
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBook(openDest)}
+                  className="cursor-pointer rounded-lg bg-emerald-800 py-2 text-xs font-bold text-white hover:bg-emerald-900"
+                >
+                  Pesan
+                </button>
+              </div>
+            </div>
+          </div>,
+          popupEl
+        )}
+    </>
+  );
 };
