@@ -77,7 +77,7 @@ npm run dev
 
 Buka http://localhost:3000. Database `data/tourpass.db` dibuat otomatis saat pertama jalan.
 
-Peta Google Maps bersifat opsional: salin `.env.example` menjadi `.env` lalu isi `VITE_GOOGLE_MAPS_API_KEY`. Tanpa key, peta memakai mode ilustrasi.
+Peta Google Maps bersifat opsional: salin `.env.example` menjadi `.env` lalu isi `VITE_GOOGLE_MAPS_API_KEY`. Tanpa key, peta memakai Leaflet dengan OpenStreetMap (jalan) dan citra satelit Esri.
 
 ### Perintah lain
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useMemo, useState, useEffect } from 'react';
 import { DESTINATIONS, Destination } from '../data/destinations';
 import { 
   APIProvider, 
@@ -8,7 +8,6 @@ import {
   InfoWindow,
   useMap
 } from '@vis.gl/react-google-maps';
-import { motion, AnimatePresence } from 'motion/react';
 import { 
   Compass, 
   RotateCcw, 
@@ -29,6 +28,8 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { sound } from '../utils/sound';
+
+const RealMap = lazy(() => import('./RealMap').then((m) => ({ default: m.RealMap })));
 
 interface Props {
   destinations?: Destination[];
@@ -56,14 +57,20 @@ export const ArchipelagoMap: React.FC<Props> = ({
   const [selectedId, setSelectedId] = useState<string>('uluwatu');
   const [hoveredDest, setHoveredDest] = useState<Destination | null>(null);
   const [activeIslandFilter, setActiveIslandFilter] = useState<string>('all');
-  // Key dibaca dari .env (VITE_GOOGLE_MAPS_API_KEY); tanpa key, peta memakai mode ilustrasi
+  // Key dibaca dari .env (VITE_GOOGLE_MAPS_API_KEY); tanpa key, dipakai peta OpenStreetMap/satelit Esri
   const apiKey: string = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-  const [viewMode, setViewMode] = useState<'google' | 'vector'>(apiKey ? 'google' : 'vector');
-  const [mapType, setMapType] = useState<'hybrid' | 'roadmap'>('hybrid');
+  const [viewMode, setViewMode] = useState<'google' | 'open'>(apiKey ? 'google' : 'open');
+  const [mapType, setMapType] = useState<'hybrid' | 'roadmap'>('roadmap');
   const [zoomLevel, setZoomLevel] = useState<number>(7);
+  const [resetKey, setResetKey] = useState<number>(0);
   const [infoWindowOpen, setInfoWindowOpen] = useState<boolean>(true);
 
   const selectedDest = destinations.find((d) => d.id === selectedId) || destinations[0];
+
+  const visibleDestinations = useMemo(
+    () => destinations.filter((d) => activeIslandFilter === 'all' || d.island === activeIslandFilter),
+    [destinations, activeIslandFilter]
+  );
 
   const islands = [
     { key: 'all', label: 'Seluruh Nusantara' },
@@ -83,6 +90,7 @@ export const ArchipelagoMap: React.FC<Props> = ({
   const handleReset = () => {
     sound.tap();
     setZoomLevel(5);
+    setResetKey((k) => k + 1);
     setSelectedId('borobudur');
     setActiveIslandFilter('all');
     setInfoWindowOpen(true);
@@ -122,8 +130,8 @@ export const ArchipelagoMap: React.FC<Props> = ({
 
         {/* Island Filters & Mode Switcher */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+          {/* Pilihan penyedia peta: hanya bila Google Maps API key tersedia */}
+          {apiKey && <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
             <button
               type="button"
               onClick={() => {
@@ -143,18 +151,18 @@ export const ArchipelagoMap: React.FC<Props> = ({
               type="button"
               onClick={() => {
                 sound.tap();
-                setViewMode('vector');
+                setViewMode('open');
               }}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                viewMode === 'vector'
+                viewMode === 'open'
                   ? 'bg-white text-emerald-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Layers className="h-3.5 w-3.5 text-emerald-700" />
-              <span>Kartografi Vektor</span>
+              <span>OpenStreetMap</span>
             </button>
-          </div>
+          </div>}
 
           {/* Island Filter Tabs */}
           <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
@@ -192,39 +200,47 @@ export const ArchipelagoMap: React.FC<Props> = ({
               <span className="font-mono text-slate-500">{selectedDest.coordinates}</span>
             </div>
 
-            <div className="flex items-center gap-2">
-              {viewMode === 'google' && (
-                <div className="flex items-center gap-1 rounded-lg bg-white/95 backdrop-blur-md p-1 border border-slate-200 shadow-sm text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.tap();
-                      setMapType('hybrid');
-                    }}
-                    className={`px-2 py-0.5 rounded font-medium transition-all ${
-                      mapType === 'hybrid'
-                        ? 'bg-emerald-800 text-white font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Satelit Alam (Hybrid)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sound.tap();
-                      setMapType('roadmap');
-                    }}
-                    className={`px-2 py-0.5 rounded font-medium transition-all ${
-                      mapType === 'roadmap'
-                        ? 'bg-emerald-800 text-white font-bold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Peta Jalan
-                  </button>
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-lg bg-white/95 backdrop-blur-md p-1 border border-slate-200 shadow-sm text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.tap();
+                    setMapType('hybrid');
+                  }}
+                  className={`px-2 py-0.5 rounded font-medium transition-all ${
+                    mapType === 'hybrid'
+                      ? 'bg-emerald-800 text-white font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Satelit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.tap();
+                    setMapType('roadmap');
+                  }}
+                  className={`px-2 py-0.5 rounded font-medium transition-all ${
+                    mapType === 'roadmap'
+                      ? 'bg-emerald-800 text-white font-bold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Peta Jalan
+                </button>
+              </div>
+
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${selectedDest.lat},${selectedDest.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white/95 backdrop-blur-md border border-slate-200 text-slate-700 hover:text-emerald-800 shadow-sm transition-all"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                <span>Buka di Google Maps</span>
+              </a>
 
               <button
                 type="button"
@@ -396,215 +412,19 @@ export const ArchipelagoMap: React.FC<Props> = ({
               )}
             </div>
           ) : (
-            /* View Mode 2: Vector Cartography Mode */
-            <div className="relative my-auto w-full transition-transform duration-300 ease-out origin-center">
-              <svg
-                viewBox="0 0 1000 500"
-                className="w-full h-auto drop-shadow-xl select-none"
-                style={{ maxHeight: '420px' }}
+            /* Peta nyata tanpa API key. `isolate` menahan z-index Leaflet agar tidak menutupi header/modal */
+            <div className="relative isolate w-full h-[420px] sm:h-[480px] rounded-xl overflow-hidden border border-slate-200">
+              <Suspense
+                fallback={<div className="flex h-full items-center justify-center text-xs text-slate-500">Memuat peta…</div>}
               >
-                <defs>
-                  <linearGradient id="ocean-bg-clean" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#E2EBF0" />
-                    <stop offset="100%" stopColor="#CBDCE4" />
-                  </linearGradient>
-                  <linearGradient id="island-grad-clean" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#35584A" />
-                    <stop offset="100%" stopColor="#1B382E" />
-                  </linearGradient>
-                </defs>
-
-                <rect width="1000" height="500" fill="url(#ocean-bg-clean)" rx="20" />
-
-                {/* Coordinate Grid */}
-                <line x1="40" y1="200" x2="960" y2="200" stroke="#94A3B8" strokeWidth="0.8" strokeDasharray="3 4" opacity="0.6" />
-                <text x="45" y="196" fill="#64748B" fontSize="10" fontFamily="sans-serif">0° Khatulistiwa</text>
-
-                <line x1="40" y1="360" x2="960" y2="360" stroke="#94A3B8" strokeWidth="0.8" strokeDasharray="3 4" opacity="0.6" />
-                <text x="45" y="356" fill="#64748B" fontSize="10" fontFamily="sans-serif">8° LS (Busur Kepulauan Nusantara)</text>
-
-                {/* Timezones */}
-                <line x1="430" y1="50" x2="430" y2="450" stroke="#047857" strokeWidth="1" strokeDasharray="4 6" opacity="0.5" />
-                <text x="360" y="70" fill="#047857" fontSize="10" fontWeight="bold">WIB (UTC+7)</text>
-
-                <line x1="720" y1="50" x2="720" y2="450" stroke="#0284C7" strokeWidth="1" strokeDasharray="4 6" opacity="0.5" />
-                <text x="560" y="70" fill="#0284C7" fontSize="10" fontWeight="bold">WITA (UTC+8)</text>
-                <text x="740" y="70" fill="#7C3AED" fontSize="10" fontWeight="bold">WIT (UTC+9)</text>
-
-                {/* Indonesian Islands Contours */}
-                <path d="M100 120 C130 90 160 110 180 150 C210 210 240 270 260 330 C250 350 230 360 210 340 C170 290 140 230 110 170 C90 140 85 130 100 120 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.5" />
-                <path d="M260 365 C300 360 340 360 380 365 C410 370 430 385 410 395 C370 395 320 395 280 390 C250 385 240 375 260 365 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.5" />
-                <path d="M435 385 C445 382 455 385 450 395 C442 398 433 394 435 385 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.2" />
-                <path d="M465 385 C480 383 490 387 485 396 C475 398 462 393 465 385 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.2" />
-                <path d="M500 380 C530 378 545 385 540 395 C520 400 495 392 500 380 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.2" />
-                <path d="M550 385 C580 380 620 382 630 395 C605 400 565 402 550 385 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.2" />
-                <path d="M290 190 C320 170 360 165 400 180 C430 200 440 240 435 270 C410 295 360 305 320 290 C285 260 270 215 290 190 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.5" />
-                <path d="M470 170 C480 160 520 165 530 185 C500 205 490 230 515 250 C540 270 545 295 525 315 C510 310 495 285 485 265 C470 230 460 195 470 170 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.5" />
-                <path d="M680 220 C700 210 710 230 705 250 C690 260 675 240 680 220 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.2" />
-                <path d="M770 180 C800 165 830 195 825 220 C845 230 890 225 930 250 C945 270 940 330 920 360 C870 370 830 340 810 300 C785 280 760 250 765 210 C762 195 765 185 770 180 Z" fill="url(#island-grad-clean)" stroke="#132B23" strokeWidth="1.5" />
-
-                {/* Vector Map Pins with Hover Effects and Pulse */}
-                {destinations.map((dest) => {
-                  const isSelected = dest.id === selectedId;
-                  const isHovered = hoveredDest?.id === dest.id;
-                  const isVisible = activeIslandFilter === 'all' || dest.island === activeIslandFilter;
-                  if (!isVisible) return null;
-
-                  const pinX = dest.mapCoords.x * 10;
-                  const pinY = dest.mapCoords.y * 5;
-
-                  return (
-                    <g
-                      key={dest.id}
-                      onClick={() => handleSelectPin(dest)}
-                      onMouseEnter={() => {
-                        sound.tap();
-                        setHoveredDest(dest);
-                      }}
-                      onMouseLeave={() => setHoveredDest(null)}
-                      className="cursor-pointer group transition-transform"
-                      transform={`translate(${pinX}, ${pinY})`}
-                    >
-                      {(isSelected || isHovered) && (
-                        <circle 
-                          cx="0" 
-                          cy="0" 
-                          r={isHovered ? '24' : '18'} 
-                          fill={isHovered ? '#10B981' : '#047857'} 
-                          opacity={isHovered ? '0.45' : '0.35'} 
-                          className="animate-ping" 
-                        />
-                      )}
-                      <circle
-                        cx="0"
-                        cy="0"
-                        r={isHovered ? '15' : isSelected ? '13' : '9'}
-                        fill={isHovered ? '#059669' : isSelected ? '#047857' : '#0F261E'}
-                        stroke="#FFFFFF"
-                        strokeWidth={isHovered ? '3' : isSelected ? '2.5' : '1.5'}
-                        className="transition-all duration-200 drop-shadow-md"
-                      />
-                      <circle cx="0" cy="0" r={isHovered ? '4' : '3'} fill="#FFFFFF" />
-
-                      <g transform={`translate(0, ${isHovered ? -24 : -20})`}>
-                        <rect
-                          x="-48"
-                          y="-14"
-                          width="96"
-                          height="18"
-                          rx="5"
-                          fill={isHovered ? '#059669' : isSelected ? '#047857' : '#FFFFFF'}
-                          stroke={isHovered || isSelected ? '#FFFFFF' : '#CBD5E1'}
-                          strokeWidth={isHovered ? '1.5' : '1'}
-                          className="drop-shadow-sm transition-all duration-200"
-                        />
-                        <text
-                          x="0"
-                          y="-2"
-                          textAnchor="middle"
-                          fill={isHovered || isSelected ? '#FFFFFF' : '#1E293B'}
-                          fontSize={isHovered ? '10' : '9.5'}
-                          fontWeight="bold"
-                          fontFamily="sans-serif"
-                        >
-                          {dest.shortName.split(' ')[0]}
-                        </text>
-                      </g>
-                    </g>
-                  );
-                })}
-              </svg>
-
-              {/* Floating Real-Time Hover Tooltip with Motion */}
-              <AnimatePresence>
-                {hoveredDest && (
-                  <div
-                    key={hoveredDest.id}
-                    style={{
-                      position: 'absolute',
-                      left: `${hoveredDest.mapCoords.x}%`,
-                      top: `${hoveredDest.mapCoords.y}%`,
-                      transform: 'translate(-50%, -125%)',
-                      zIndex: 40,
-                      pointerEvents: 'none'
-                    }}
-                  >
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.92, y: 8 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.94, y: 6 }}
-                      transition={{ duration: 0.16, ease: 'easeOut' }}
-                      className="w-64 max-w-[90vw] rounded-2xl bg-white/95 backdrop-blur-md p-3.5 shadow-2xl border border-emerald-900/15 text-slate-800"
-                    >
-                      {/* Header: Category & Island */}
-                      <div className="flex items-center justify-between text-[10px] mb-1">
-                        <span className="font-bold uppercase tracking-wider text-emerald-900 bg-emerald-100 border border-emerald-200/80 px-2 py-0.5 rounded-md">
-                          {hoveredDest.categoryLabel}
-                        </span>
-                        <span className="text-slate-500 font-medium">
-                          {hoveredDest.island}
-                        </span>
-                      </div>
-
-                      {/* Destination Title */}
-                      <h5 className="font-serif font-bold text-sm text-[#1B382B] leading-snug truncate mt-1">
-                        {hoveredDest.shortName}
-                      </h5>
-                      <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5">
-                        <MapPin className="w-3 h-3 text-[#C25336] shrink-0" />
-                        <span className="truncate">{hoveredDest.location}</span>
-                      </div>
-
-                      {/* Real-Time Quota Status Indicator */}
-                      <div className="mt-2.5 pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between text-[11px] mb-1">
-                          <span className="text-slate-500 font-medium">Kuota Terbuka</span>
-                          <span className={`px-2 py-0.2 rounded-full font-bold text-[10px] ${
-                            hoveredDest.remainingQuota / hoveredDest.totalDailyQuota <= 0.25
-                              ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                              : 'bg-emerald-100 text-emerald-900 border border-emerald-200'
-                          }`}>
-                            Sisa {hoveredDest.remainingQuota} tiket
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                          <div 
-                            className={`h-full rounded-full ${
-                              hoveredDest.remainingQuota / hoveredDest.totalDailyQuota <= 0.25
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-600'
-                            }`}
-                            style={{
-                              width: `${Math.round((hoveredDest.remainingQuota / hoveredDest.totalDailyQuota) * 100)}%`
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Price & Weather */}
-                      <div className="flex items-center justify-between text-xs mt-2 pt-1 font-sans">
-                        <span className="font-mono font-bold text-slate-900">
-                          Rp {hoveredDest.basePrice.toLocaleString('id-ID')}
-                          <span className="text-[10px] font-normal text-slate-500 ml-0.5">/org</span>
-                        </span>
-                        <span className="text-[11px] text-slate-500">
-                          {hoveredDest.weather.temp} · {hoveredDest.weather.condition}
-                        </span>
-                      </div>
-
-                      {/* Micro-hint */}
-                      <div className="mt-2 pt-1 text-[10px] text-emerald-800 font-semibold text-center border-t border-slate-100/80">
-                        Klik pin untuk sorot rincian & pesan tiket
-                      </div>
-
-                      {/* Pointer Triangle pointing down to the pin */}
-                      <div 
-                        className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-t-[8px] border-t-white" 
-                      />
-                    </motion.div>
-                  </div>
-                )}
-              </AnimatePresence>
+                <RealMap
+                  destinations={visibleDestinations}
+                  selectedId={selectedId}
+                  mapType={mapType}
+                  resetKey={resetKey}
+                  onSelect={handleSelectPin}
+                />
+              </Suspense>
             </div>
           )}
 
