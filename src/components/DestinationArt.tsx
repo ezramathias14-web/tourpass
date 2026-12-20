@@ -28,7 +28,7 @@ const BACKUP_PHOTOS: Record<string, { url: string; title: string }> = {
     title: 'Pulau Padar Komodo'
   },
   rajaampat: {
-    url: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=85',
+    url: 'https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=1200&q=85',
     title: 'Piaynemo Raja Ampat'
   }
 };

@@ -69,7 +69,7 @@ export const Hero: React.FC<Props> = ({
       rating: '4.9',
       weather: '22°C Berkabut',
       authority: 'Balai Konservasi Borobudur',
-      credit: 'Foto Asli © Balai Pelestarian Cagar Budaya'
+      credit: 'Foto: Steffen Bertram / Unsplash'
     },
     {
       id: 'bromo',
@@ -81,7 +81,7 @@ export const Hero: React.FC<Props> = ({
       rating: '4.9',
       weather: '7°C Dingin',
       authority: 'Balai Besar TNBTS',
-      credit: 'Foto Asli © Balai Besar TN Bromo Tengger Semeru'
+      credit: 'Foto: Kevin Zhang / Unsplash'
     },
     {
       id: 'komodo',
@@ -109,7 +109,7 @@ export const Hero: React.FC<Props> = ({
     },
     {
       id: 'rajaampat',
-      url: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1400&q=85',
+      url: 'https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=1400&q=85',
       caption: 'Gugusan Karst Piaynemo',
       province: 'Raja Ampat, Papua Barat Daya',
       tag: 'Kawasan Konservasi Laut',
@@ -117,7 +117,7 @@ export const Hero: React.FC<Props> = ({
       rating: '5.0',
       weather: '29°C Tropis',
       authority: 'BLUD KKP Raja Ampat',
-      credit: 'Foto Asli © BLUD Konservasi Perairan'
+      credit: 'Foto: sutirta budiman / Unsplash'
     }
   ];
 

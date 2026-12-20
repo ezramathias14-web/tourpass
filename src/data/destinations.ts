@@ -71,13 +71,13 @@ export const DESTINATIONS: Destination[] = [
     mapCoords: { x: 30.5, y: 73.5 },
     weather: { temp: '22°C', condition: 'Sejuk & Berkabut' },
     elevation: '265 mdpl',
-    imageUrl: 'https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1200&q=85',
+    imageUrl: 'https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1200&q=80',
     gallery: [
-      'https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1200&q=85',
-      'https://images.unsplash.com/photo-1569154941061-e231b4725ef1?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1584810359583-96fc3448beaa?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=800&q=85'
+      'https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1620549146396-9024d914cd99?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1735315853160-c167783cd957?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1588312578101-cacee14bb0ab?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1780771561705-8346a35d6c35?auto=format&fit=crop&w=800&q=80'
     ],
     rating: 4.9,
     reviewCount: 148,
@@ -130,10 +130,10 @@ export const DESTINATIONS: Destination[] = [
     imageUrl: 'https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=1200&q=80',
     gallery: [
       'https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1602751584552-8ba73aad10e1?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=800&q=80'
+      'https://images.unsplash.com/photo-1602154663343-89fe0bf541ab?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1587651687979-77cf05d1b841?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1781813377841-a3a25348ed17?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1597553716923-45474a48fbe4?auto=format&fit=crop&w=800&q=80'
     ],
     rating: 4.9,
     reviewCount: 312,
@@ -347,13 +347,13 @@ export const DESTINATIONS: Destination[] = [
     mapCoords: { x: 80.5, y: 39.0 },
     weather: { temp: '29°C', condition: 'Laut Tenang & Tropis' },
     elevation: 'Karst 120 mdpl',
-    imageUrl: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=85',
+    imageUrl: 'https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=1200&q=80',
     gallery: [
-      'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=85',
-      'https://images.unsplash.com/photo-1506953823976-52e1fdc0149a?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1559128010-7c1ad6e1b6a5?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1570789210967-2cac24afeb00?auto=format&fit=crop&w=800&q=85'
+      'https://images.unsplash.com/photo-1516690561799-46d8f74f9abf?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1570789210967-2cac24afeb00?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1745917784557-a93bf209232c?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1715940094024-b704b7493be4?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1675377668920-86545643d25c?auto=format&fit=crop&w=800&q=80'
     ],
     rating: 5.0,
     reviewCount: 97,
