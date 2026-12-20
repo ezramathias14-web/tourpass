@@ -211,7 +211,7 @@ export const DestinationDetailModal: React.FC<Props> = ({
               </div>
               <div className="absolute bottom-3 right-3 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full text-white text-xs font-medium border border-white/20">
                 <Camera className="w-3.5 h-3.5 text-stone-300" />
-                <span>Foto Asli Dokumentasi Balai</span>
+                <span>Foto: Unsplash</span>
               </div>
             </div>
 

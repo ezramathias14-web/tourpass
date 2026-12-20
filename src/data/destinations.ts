@@ -182,13 +182,13 @@ export const DESTINATIONS: Destination[] = [
     mapCoords: { x: 41.5, y: 78.5 },
     weather: { temp: '11°C', condition: 'Dingin & Berangin' },
     elevation: '2.799 mdpl',
-    imageUrl: 'https://images.unsplash.com/photo-1544644181-1484b3fdfc62?auto=format&fit=crop&w=1200&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1629735990937-8c24ffd1a413?auto=format&fit=crop&w=1200&q=80',
     gallery: [
-      'https://images.unsplash.com/photo-1544644181-1484b3fdfc62?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=800&q=80'
+      'https://images.unsplash.com/photo-1629735990937-8c24ffd1a413?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1603725616907-82eb483d7dea?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1603718989452-e832af5e2b1e?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1536146094120-8d7fcbc4c45b?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1678774267521-af5ea575d910?auto=format&fit=crop&w=800&q=80'
     ],
     rating: 4.8,
     reviewCount: 226,
@@ -237,13 +237,13 @@ export const DESTINATIONS: Destination[] = [
     mapCoords: { x: 44.8, y: 81.2 },
     weather: { temp: '28°C', condition: 'Cerah Berangin' },
     elevation: '70 m tebing laut',
-    imageUrl: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1200&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1604842937136-1648761a6256?auto=format&fit=crop&w=1200&q=80',
     gallery: [
-      'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1555400038-63f5ba517a47?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1537953773345-d172ccf13cf1?auto=format&fit=crop&w=800&q=80'
+      'https://images.unsplash.com/photo-1604842937136-1648761a6256?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1601468846763-3d29335ccaa5?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1702318192103-30ce1a291c53?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1746932715477-85232fcfedf8?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1664918706173-6349ca225dd0?auto=format&fit=crop&w=800&q=80'
     ],
     rating: 4.9,
     reviewCount: 420,
@@ -292,13 +292,13 @@ export const DESTINATIONS: Destination[] = [
     mapCoords: { x: 55.8, y: 79.5 },
     weather: { temp: '31°C', condition: 'Tropis Cerah' },
     elevation: 'Pantai & Bukit Padar',
-    imageUrl: 'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1200&q=85',
+    imageUrl: 'https://images.unsplash.com/photo-1604560929658-bbc3c2ba6a36?auto=format&fit=crop&w=1200&q=80',
     gallery: [
-      'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1200&q=85',
-      'https://images.unsplash.com/photo-1570789210967-2cac24afeb00?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1559128010-7c1ad6e1b6a5?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=800&q=85',
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=85'
+      'https://images.unsplash.com/photo-1604560929658-bbc3c2ba6a36?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1571366343168-631c5bcca7a4?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1767986857017-0b1f95af57b1?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1660280274563-767dd6b56374?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1571880826835-7ab2b833ad07?auto=format&fit=crop&w=800&q=80'
     ],
     rating: 5.0,
     reviewCount: 189,

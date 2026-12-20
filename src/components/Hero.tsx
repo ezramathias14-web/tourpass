@@ -85,7 +85,7 @@ export const Hero: React.FC<Props> = ({
     },
     {
       id: 'komodo',
-      url: 'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1400&q=85',
+      url: 'https://images.unsplash.com/photo-1604560929658-bbc3c2ba6a36?auto=format&fit=crop&w=1400&q=85',
       caption: 'Pulau Padar & TN Komodo',
       province: 'Labuan Bajo, NTT',
       tag: 'Cagar Biosfer Dunia',
@@ -93,11 +93,11 @@ export const Hero: React.FC<Props> = ({
       rating: '5.0',
       weather: '31°C Tropis',
       authority: 'Balai TN Komodo',
-      credit: 'Foto Asli © Patroli Lapangan Ranger BTNK'
+      credit: 'Foto: Fajru Kutamian / Unsplash'
     },
     {
       id: 'uluwatu',
-      url: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1400&q=85',
+      url: 'https://images.unsplash.com/photo-1604842937136-1648761a6256?auto=format&fit=crop&w=1400&q=85',
       caption: 'Pura Luhur Uluwatu',
       province: 'Pecatu, Badung, Bali',
       tag: 'Warisan Spiritual & Seni',
@@ -105,7 +105,7 @@ export const Hero: React.FC<Props> = ({
       rating: '4.9',
       weather: '28°C Cerah Berangin',
       authority: 'Desa Adat Pecatu',
-      credit: 'Foto Asli © Dokumentasi Kelian Adat Badung'
+      credit: 'Foto: Polina Kuzovkova / Unsplash'
     },
     {
       id: 'rajaampat',

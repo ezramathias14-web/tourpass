@@ -16,15 +16,15 @@ const BACKUP_PHOTOS: Record<string, { url: string; title: string }> = {
     title: 'Gunung Bromo'
   },
   ijen: {
-    url: 'https://images.unsplash.com/photo-1544644181-1484b3fdfc62?auto=format&fit=crop&w=1200&q=85',
+    url: 'https://images.unsplash.com/photo-1629735990937-8c24ffd1a413?auto=format&fit=crop&w=1200&q=85',
     title: 'Kawah Ijen'
   },
   uluwatu: {
-    url: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1200&q=85',
+    url: 'https://images.unsplash.com/photo-1604842937136-1648761a6256?auto=format&fit=crop&w=1200&q=85',
     title: 'Pura Luhur Uluwatu'
   },
   komodo: {
-    url: 'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1200&q=85',
+    url: 'https://images.unsplash.com/photo-1604560929658-bbc3c2ba6a36?auto=format&fit=crop&w=1200&q=85',
     title: 'Pulau Padar Komodo'
   },
   rajaampat: {
